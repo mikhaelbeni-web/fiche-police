@@ -218,7 +218,7 @@ function Arrivees() {
         <span className="status">{status}</span>
       </div>
 
-      <div className="menage-page">
+      <div className="menage-page arr-page">
         <div className="recap">
           <div className="recap-head">
             <div>
