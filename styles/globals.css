@@ -350,6 +350,31 @@ body {
 .arr-codes { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .arr-codes .reglee { color: #15803d; }
 .arr-codes .a_regler { color: #b91c1c; }
+/* Arrivées sur ordinateur (écran > 768 px) : la carte occupe toute la largeur
+   de l'écran (plafonnée pour garder des lignes lisibles) au lieu des 900 px
+   des autres pages. Largeurs de colonnes fixes, le résumé prend toute la
+   place restante : il tient sur 1 à 2 lignes au lieu de 4 à 5, et plus aucune
+   colonne ne déborde de la carte. L'impression garde ses propres largeurs. */
+@media screen and (min-width: 769px) {
+  .arr-page .recap { max-width: 1720px; }
+  .arr-tbl { table-layout: fixed; }
+  .arr-tbl th:nth-child(1) { width: 100px; }
+  .arr-tbl th:nth-child(2) { width: 190px; }
+  .arr-tbl th:nth-child(3) { width: 170px; }
+  .arr-tbl th:nth-child(4) { width: 90px; }
+  .arr-tbl th:nth-child(6) { width: 130px; }
+  .arr-tbl th:last-child { width: 56px; }
+  .mode-depot .arr-tbl th:nth-child(6) { width: 170px; }
+  .mode-depot .arr-tbl th:nth-child(7) { width: 190px; }
+  .arr-tbl td { overflow-wrap: anywhere; }
+  .arr-tbl .arr-resume { min-width: 0; }
+  .arr-tbl td.arr-resume { font-size: 14px; line-height: 1.45; }
+  .arr-tbl .arr-client { font-size: 15px; }
+  /* Nom d'OTA long (« Expedia via Egencia (Amex GBT) ») sur deux lignes ;
+     le code reste sur une seule. */
+  .arr-tbl .arr-ota { white-space: normal; }
+  .arr-tbl .arr-taxe, .arr-tbl .arr-codes { white-space: normal; }
+}
 /* Impression paysage (@page posé par la page Arrivées). Une résidence reste
    d'un bloc : si elle ne tient pas dans la place restante, elle passe sur la
    feuille suivante ; une résidence plus longue qu'une feuille se coupe entre
@@ -1314,7 +1339,7 @@ body {
    l'historique des commandes (7 articles + 4 boutons, ~1 010 px) et que celui
    des défectueux, qui débordaient sur le fond gris. Carte élargie, et si la
    fenêtre est trop étroite le tableau défile DANS la carte au lieu d'en sortir. */
-@media screen and (min-width: 641px) {
+@media screen and (min-width: 769px) {
   .cl-page .recap { max-width: 1180px; }
   .cl-page .tbl-wrap { overflow-x: auto; }
 }
