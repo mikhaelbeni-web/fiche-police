@@ -2499,3 +2499,4 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
 .ns-page .ns-suivi { margin-bottom: 0; }
 .ns-tbl .ns-decision { min-width: 150px; }
 .ns-tbl .ns-btns .ns-btn { white-space: nowrap; }
+.ns-code-manquant { font-weight: 400; font-size: 12px; letter-spacing: 0; color: var(--muted); white-space: normal; }
