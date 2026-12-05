@@ -6,6 +6,7 @@
 //    30 prochains jours, quantité à commander, écart de consommation (calcul :
 //    lib/stocksConso.js, fait par /api/stocks-analyse).
 // Gestion des articles et suppression d'une saisie : admin seulement.
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RESIDENCE_LIBELLE, RESIDENCES, dateFr } from "../lib/stocks";
 import { getCurrentStaff } from "../lib/staff";
@@ -111,10 +112,20 @@ export default function StocksEtat({ etat, analyse, analyseErreur, admin, busy, 
     </div>
   );
 
+  // Ajouter / renommer / supprimer un article : admin seulement.
+  const lienAdmin = <Link href="/codes/admin/connexion?retour=/stocks" className="stk-lien-admin">🔒 Ajouter ou supprimer un article (admin)</Link>;
+  const barreArticles = (
+    <div className="stk-barre">
+      {admin
+        ? <button type="button" className="stk-btn" onClick={() => setMode("produits")}>Gérer la liste des articles</button>
+        : lienAdmin}
+    </div>
+  );
+
   if (premier && !mode) {
     return (
       <>
-        {admin && <div className="stk-barre"><button type="button" className="ghost" onClick={() => setMode("produits")}>Articles</button></div>}
+        {barreArticles}
         {formComptage}
       </>
     );
@@ -126,8 +137,10 @@ export default function StocksEtat({ etat, analyse, analyseErreur, admin, busy, 
     <>
       <div className="stk-barre">
         <button type="button" className="primary" disabled={busy} onClick={() => setMode(mode === "comptage" ? null : "comptage")}>Saisir l'état des stocks</button>
-        <button type="button" className="ghost" disabled={busy} onClick={() => setMode(mode === "reception" ? null : "reception")}>Enregistrer une livraison</button>
-        {admin && <button type="button" className="ghost" disabled={busy} onClick={() => setMode(mode === "produits" ? null : "produits")}>Articles</button>}
+        <button type="button" className="stk-btn" disabled={busy} onClick={() => setMode(mode === "reception" ? null : "reception")}>Enregistrer une livraison</button>
+        {admin
+          ? <button type="button" className="stk-btn" disabled={busy} onClick={() => setMode(mode === "produits" ? null : "produits")}>Gérer la liste des articles</button>
+          : lienAdmin}
       </div>
 
       {mode === "comptage" && formComptage}
@@ -190,7 +203,7 @@ export default function StocksEtat({ etat, analyse, analyseErreur, admin, busy, 
               </div>
             </form>
           ) : (
-            <div className="stk-barre"><button type="button" className="ghost" onClick={() => setFormProduit({ ...PRODUIT_VIDE })}>+ Nouvel article</button></div>
+            <div className="stk-barre"><button type="button" className="primary" onClick={() => setFormProduit({ ...PRODUIT_VIDE })}>+ Nouvel article</button></div>
           )}
           <div className="tbl-wrap"><table className="tbl tbl-cards stk-tbl">
             <thead><tr><th>Article</th><th>Résidence</th><th>Dose</th><th>Colis</th><th>Seuil</th><th></th></tr></thead>
