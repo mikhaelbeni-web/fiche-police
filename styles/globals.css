@@ -2433,3 +2433,9 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
   .nk-recap-row { grid-template-columns: 1fr auto; }
   .nk-recap-row > :nth-child(3), .nk-recap-row > :nth-child(4) { grid-column: 1 / -1; }
 }
+
+/* ---------- Onglet No show ---------- */
+.ns-filtre { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+.ns-tbl .ns-detail { font-size: 12.5px; line-height: 1.4; max-width: 560px; }
+.ns-tbl tr.ns-alerte td { background: var(--bad-bg); }
+.ns-encours { color: var(--warn); font-weight: 600; }
