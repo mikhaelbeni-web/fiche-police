@@ -115,29 +115,55 @@ test("retour après connexion admin : seulement vers les pages prévues", () => 
 const conso = await import("../lib/stocksConso.js");
 const { sejoursDe } = await import("../pages/api/stocks-analyse.js");
 
-test("consommation : réel = stock + commandé − stock suivant ; prévu = personnes × dose", () => {
-  const suivi = conso.normaliserSuivi({ id: "c1", residence: "Belleville", nom: "Capsule", dose: 1, parColis: 50, points: [
-    { id: "p1", date: "2026-12-01", stock: 100, commande: 200 },
-    { id: "p2", date: "2026-12-10", stock: 220 },
-  ] }, ["Belleville", "Lantiez", "Villiers"]);
+test("état des stocks : réel = stock + reçu − stock suivant ; prévu = personnes × dose", () => {
+  const R = ["Belleville", "Lantiez", "Villiers"];
+  const etat = conso.normaliserStock({
+    produits: [{ id: "cafe", residence: "Belleville", nom: "Capsule", unite: "capsule", dose: 1, parColis: 50 }],
+    comptages: [
+      { id: "k1", date: "2026-12-01", par: "Léa", quantites: { cafe: 100, inconnu: 5 } },
+      { id: "k2", date: "2026-12-10", par: "Léa", quantites: { cafe: 220 } },
+    ],
+    receptions: [
+      { id: "r1", date: "2026-12-01", produitId: "cafe", quantite: 200 },
+      { id: "r2", date: "2026-12-10", produitId: "cafe", quantite: 50 }, // après le comptage du 10
+    ],
+  }, R);
+  assert.deepEqual(etat.comptages[0].quantites, { cafe: 100 }, "article inconnu ignoré");
   const sejours = [
-    { residence: "Belleville", arrivee: "2026-12-01", personnes: 2 }, // compté (jour du 1er point inclus)
+    { residence: "Belleville", arrivee: "2026-12-01", personnes: 2 },
     { residence: "Belleville", arrivee: "2026-12-05", personnes: 50 },
-    { residence: "Belleville", arrivee: "2026-12-10", personnes: 3 }, // pas encore consommé au 2e point
-    { residence: "Lantiez", arrivee: "2026-12-05", personnes: 9 },   // autre résidence
+    { residence: "Belleville", arrivee: "2026-12-10", personnes: 3 },
+    { residence: "Lantiez", arrivee: "2026-12-05", personnes: 9 },
     { residence: "Belleville", arrivee: "2026-12-20", personnes: 40 },
   ];
-  const a = conso.analyserSuivi(suivi, sejours, "2026-12-12");
+  const a = conso.analyserProduit(etat.produits[0], etat, sejours, "2026-12-12");
   const p = a.periodes[0];
-  assert.deepEqual([p.personnes, p.reservations, p.prevu, p.reel, p.ecart], [52, 2, 52, 80, 28]);
+  assert.deepEqual([p.personnes, p.reservations, p.recu, p.prevu, p.reel, p.ecart], [52, 2, 200, 52, 80, 28]);
   assert.equal(p.verdict, "plus");
   assert.equal(a.moyenneReelle, 1.54);
-  // Depuis le 10/12 : 3 personnes (dose 1) -> stock estimé 217 ; 30 jours : 40 personnes × 1,54 = 62 -> suffisant.
-  assert.equal(a.prevision.stockEstime, 217);
-  assert.equal(a.prevision.besoin, 62);
-  assert.equal(a.prevision.aCommander, 0);
+  // 220 + 50 reçus − 3 personnes depuis le 10 = 267 ; besoin 30 j = 40 × 1,54 = 62 -> suffisant.
+  assert.deepEqual([a.recuDepuis, a.consoDepuis, a.stockEstime, a.prevision.besoin, a.aCommander, a.statut], [50, 3, 267, 62, 0, "ok"]);
   assert.equal(conso.verdict(0.05), "conforme");
   assert.equal(conso.verdict(-0.3), "moins");
+});
+
+test("état des stocks : article sans dose, seuil d'alerte", () => {
+  const R = ["Belleville", "Lantiez", "Villiers"];
+  const etat = conso.normaliserStock({
+    produits: [{ id: "pq", residence: "Belleville", nom: "Papier toilette", unite: "rouleau", seuil: 40, parColis: 80 }],
+    comptages: [{ id: "k1", date: "2026-12-05", par: "Léa", quantites: { pq: 30 } }],
+  }, R);
+  const a = conso.analyserProduit(etat.produits[0], etat, [], "2026-12-05");
+  assert.deepEqual([a.stockEstime, a.prevision, a.aCommander, a.colis, a.statut], [30, null, 50, 1, "a_commander"]);
+  const vide = conso.analyserProduit(etat.produits[0], { comptages: [], receptions: [] }, [], "2026-12-05");
+  assert.equal(vide.statut, "inconnu");
+});
+
+test("ancien format (suivis + points) repris en comptages et réceptions", () => {
+  const e = conso.normaliserStock({ suivis: [{ id: "c-bel-cafe", residence: "Belleville", nom: "Capsule café", dose: 1,
+    points: [{ id: "p1", date: "2026-12-05", stock: 40, commande: 200 }] }] }, ["Belleville", "Lantiez", "Villiers"]);
+  assert.deepEqual(e.comptages.map(c => [c.date, c.quantites]), [["2026-12-05", { "c-bel-cafe": 40 }]]);
+  assert.deepEqual(e.receptions.map(r => [r.date, r.quantite]), [["2026-12-05", 200]]);
 });
 
 test("réservations Hostaway : confirmées seulement, une ligne par réservation, résidence résolue", () => {
@@ -152,21 +178,45 @@ test("réservations Hostaway : confirmées seulement, une ligne par réservation
   ]);
 });
 
-test("admin : suivre un consommable et enregistrer des points ; refusé sans admin", async () => {
+test("réceptionniste : saisit l'état des stocks et une livraison, rien d'autre", async () => {
+  const c = [accessCookie()];
+  const post = async (body, cookies = c) => { const r = res(); await lecture(req({ method: "POST", cookies, body }), r); return r; };
+  let r = await post({ op: "comptage", par: "Léa", quantites: { "c-bel-cafe": "120", "p-bel-pq": 30 }, date: "2020-01-01" });
+  assert.equal(r.statusCode, 200);
+  const k = r.body.comptages.at(-1);
+  assert.equal(k.date, new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date()), "date imposée = aujourd'hui");
+  assert.deepEqual(k.quantites, { "c-bel-cafe": 120, "p-bel-pq": 30 });
+  // Même jour : le comptage est complété, pas dupliqué.
+  r = await post({ op: "comptage", par: "Léa", quantites: { "c-bel-the": 15 } });
+  assert.equal(r.body.comptages.length, 1);
+  assert.deepEqual(r.body.comptages[0].quantites, { "c-bel-cafe": 120, "p-bel-pq": 30, "c-bel-the": 15 });
+  r = await post({ op: "reception", par: "Léa", produitId: "c-bel-cafe", quantite: 250 });
+  assert.equal(r.body.receptions.at(-1).quantite, 250);
+  assert.equal((await post({ op: "comptage", quantites: { "c-bel-cafe": 1 } })).statusCode, 400, "nom obligatoire");
+  for (const body of [{ op: "produit_supprimer", id: "c-bel-cafe" }, { op: "supprimer", id: "x002" }, { op: "comptage_supprimer", id: k.id }]) {
+    assert.equal((await post(body)).statusCode, 403, body.op);
+  }
+  assert.equal((await post({ op: "comptage", par: "x", quantites: { a: 1 } }, [])).statusCode, 401, "sans code d'accès");
+});
+
+test("admin : gère les articles et supprime une saisie", async () => {
   let r = res();
-  await ecriture(req({ method: "POST", cookies: [accessCookie()], body: { op: "suivi_ajouter", suivi: { nom: "Sucrette" } } }), r);
+  await ecriture(req({ method: "POST", cookies: [accessCookie()], body: { op: "produit_ajouter", produit: { nom: "Sopalin" } } }), r);
   assert.equal(r.statusCode, 404);
   const c = [accessCookie(), await cookieAdmin()];
   r = res();
-  await ecriture(req({ method: "POST", cookies: c, body: { op: "suivi_ajouter", suivi: { residence: "Villiers", nom: "Sucrette", unite: "sucrette", dose: "1", parColis: "100" } } }), r);
+  await ecriture(req({ method: "POST", cookies: c, body: { op: "produit_ajouter", produit: { residence: "Villiers", nom: "Sopalin", unite: "rouleau", dose: "", seuil: "6" } } }), r);
   assert.equal(r.statusCode, 200);
-  const s = r.body.suivis.at(-1);
-  assert.deepEqual([s.residence, s.nom, s.dose, s.parColis], ["Villiers", "Sucrette", 1, 100]);
-  assert.ok(r.body.suivis.some(x => x.id === "c-bel-cafe"), "suivis de départ conservés");
+  const p = r.body.produits.at(-1);
+  assert.deepEqual([p.residence, p.nom, p.dose, p.seuil], ["Villiers", "Sopalin", null, 6]);
   r = res();
-  await ecriture(req({ method: "POST", cookies: c, body: { op: "point_ajouter", id: s.id, point: { date: "2026-12-05", stock: "40", commande: "200" } } }), r);
-  assert.deepEqual(r.body.suivis.at(-1).points.map(p => [p.date, p.stock, p.commande]), [["2026-12-05", 40, 200]]);
+  await ecriture(req({ method: "POST", cookies: c, body: { op: "comptage", par: "mikhael", date: "2026-11-30", quantites: { [p.id]: 4 } } }), r);
+  assert.ok(r.body.comptages.some(k => k.date === "2026-11-30"), "l'admin peut dater");
+  const k = r.body.comptages.find(x => x.date === "2026-11-30");
   r = res();
-  await ecriture(req({ method: "POST", cookies: c, body: { op: "point_ajouter", id: s.id, point: { date: "2026-12-06" } } }), r);
-  assert.equal(r.statusCode, 400);
+  await ecriture(req({ method: "POST", cookies: c, body: { op: "comptage_supprimer", id: k.id } }), r);
+  assert.ok(!r.body.comptages.some(x => x.id === k.id));
+  r = res();
+  await ecriture(req({ method: "POST", cookies: c, body: { op: "produit_supprimer", id: p.id } }), r);
+  assert.ok(!r.body.produits.some(x => x.id === p.id));
 });

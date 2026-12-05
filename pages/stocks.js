@@ -7,7 +7,7 @@ import Head from "next/head";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { adminSessionExpiry } from "../lib/adminAuth";
-import StocksConso from "../components/StocksConso";
+import StocksEtat from "../components/StocksEtat";
 import { useEcheance, echeanceDepuisServeur } from "../hooks/useEcheance";
 import {
   RESIDENCES, RESIDENCE_LIBELLE, STATUTS, STATUT_LIBELLE, STATUTS_EN_COURS, dateFr, dateIso,
@@ -31,6 +31,10 @@ function heure(ms) {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`;
 }
+function quantiteConseillee(p, x) {
+  return `${x.aCommander} ${p.unite}${x.colis ? ` (${x.colis} colis de ${p.parColis})` : ""}`;
+}
+
 // Tri des anciennes lignes : date ISO la plus récente d'abord, textes libres ensuite.
 const cleDate = a => (dateIso(a.dateCommande) || dateIso(a.dateLivraison) || "");
 
@@ -38,8 +42,10 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
   const echeance = useMemo(() => echeanceDepuisServeur(adminExpiresAt, serverNowMs), [adminExpiresAt, serverNowMs]);
   const [admin, setAdmin] = useState(Boolean(adminExpiresAt));
   const [articles, setArticles] = useState(null);
-  const [suivis, setSuivis] = useState([]);
-  const [vue, setVue] = useState("commandes");
+  const [etat, setEtat] = useState({ produits: [], comptages: [], receptions: [] });
+  const [vue, setVue] = useState("etat");
+  const [analyse, setAnalyse] = useState(null);
+  const [analyseErreur, setAnalyseErreur] = useState("");
   const [erreur, setErreur] = useState("");
   const [statut, setStatut] = useState("");
   const [filtre, setFiltre] = useState("toutes");
@@ -61,7 +67,7 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
         if (annule) return;
         if (!r.ok) { setErreur(d.error || `Lecture impossible (HTTP ${r.status}).`); return; }
         setArticles(d.articles || []);
-        setSuivis(d.suivis || []);
+        setEtat({ produits: d.produits || [], comptages: d.comptages || [], receptions: d.receptions || [] });
       } catch {
         if (!annule) setErreur("Erreur réseau : liste non chargée.");
       }
@@ -73,15 +79,40 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
     if (form && formRef.current) formRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [form && form.id, Boolean(form)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function envoyer(operation, message) {
+  // Recalcul de l'état (stock estimé, besoins, écarts) à chaque saisie.
+  const cleEtat = JSON.stringify([etat.produits, etat.comptages.map(c => [c.id, c.quantites]), etat.receptions.map(r => r.id)]);
+  useEffect(() => {
+    if (!articles) return undefined;
+    let annule = false;
+    (async () => {
+      setAnalyseErreur("");
+      try {
+        const acc = window.localStorage.getItem("hostaway_account") || "";
+        const key = window.localStorage.getItem("hostaway_api_key") || "";
+        const r = await fetch("/api/stocks-analyse", { headers: acc && key ? { "x-hostaway-account": acc, "x-hostaway-key": key } : {} });
+        const d = await r.json().catch(() => ({}));
+        if (annule) return;
+        if (!r.ok) { setAnalyseErreur(d.error || `Calcul impossible (HTTP ${r.status}).`); return; }
+        setAnalyse(d);
+      } catch {
+        if (!annule) setAnalyseErreur("Erreur réseau : calcul des stocks non chargé.");
+      }
+    })();
+    return () => { annule = true; };
+  }, [cleEtat, Boolean(articles)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const envoyerPersonnel = (operation, message) => envoyer(operation, message, "/api/stocks");
+
+  async function envoyer(operation, message, url = "/api/admin/stocks") {
     setBusy(true);
     setStatut("Enregistrement…");
     try {
-      const r = await fetch("/api/admin/stocks", {
+      const r = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(operation),
       });
+      if (r.status === 401) { setStatut("Session terminée : recharge la page et ressaisis le code d'accès."); return false; }
       if (r.status === 404) {
         setAdmin(false); setForm(null);
         setStatut("Session admin terminée : reconnecte-toi pour modifier.");
@@ -90,7 +121,7 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok || d.ok === false) { setStatut("Erreur : " + (d.error || `HTTP ${r.status}`)); return false; }
       setArticles(d.articles);
-      if (d.suivis) setSuivis(d.suivis);
+      if (d.produits) setEtat({ produits: d.produits, comptages: d.comptages || [], receptions: d.receptions || [] });
       setStatut(message);
       return true;
     } catch {
@@ -198,6 +229,14 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
 
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
 
+  // Articles sous le besoin ou le seuil, d'après l'état des stocks calculé.
+  const enCoursNoms = new Set((articles || []).filter(x => STATUTS_EN_COURS.includes(x.statut)).map(x => `${x.residence}|${x.article.toLowerCase()}`));
+  const suggestions = etat.produits
+    .filter(p => residencesAffichees.includes(p.residence))
+    .map(p => ({ p, x: analyse && analyse.analyses ? analyse.analyses[p.id] : null }))
+    .filter(({ x }) => x && x.statut === "a_commander")
+    .map(o => ({ ...o, deja: enCoursNoms.has(`${o.p.residence}|${o.p.nom.toLowerCase()}`) }));
+
   return (
     <>
       <Head><title>Gestion des stocks</title></Head>
@@ -206,8 +245,8 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
         <div className="field">
           <label>Vue</label>
           <select value={vue} onChange={e => { setVue(e.target.value); setForm(null); }}>
-            <option value="commandes">À commander</option>
-            <option value="conso">Consommation</option>
+            <option value="etat">État des stocks</option>
+            <option value="commandes">Commandes</option>
           </select>
         </div>
         <div className="field">
@@ -217,10 +256,10 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
             {RESIDENCES.map(r => <option key={r} value={r}>{RESIDENCE_LIBELLE[r]}</option>)}
           </select>
         </div>
-        <div className="field">
+        {vue === "commandes" && <div className="field">
           <label>Rechercher</label>
           <input type="search" value={recherche} onChange={e => setRecherche(e.target.value)} placeholder="article, note…" />
-        </div>
+        </div>}
         {admin ? (
           <>
             {vue === "commandes" && <button className="primary" onClick={ouvrirAjout} disabled={busy}>+ Ajouter un article</button>}
@@ -271,8 +310,39 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
         {erreur && <div className="recap"><div className="gate-err">{erreur}</div></div>}
         {!erreur && !articles && <div className="recap"><div className="empty-state">Chargement…</div></div>}
 
-        {articles && vue === "conso" && (
-          <StocksConso suivis={suivis} admin={admin} busy={busy} envoyer={envoyer} residences={residencesAffichees} />
+        {articles && vue === "etat" && (
+          <StocksEtat etat={etat} analyse={analyse} analyseErreur={analyseErreur} admin={admin} busy={busy}
+            envoyerPersonnel={envoyerPersonnel} envoyerAdmin={envoyer} residences={residencesAffichees}
+            aujourdhui={(analyse && analyse.aujourdhui) || aujourdhui()} />
+        )}
+
+        {articles && vue === "commandes" && suggestions.length > 0 && (
+          <section className="recap stk-res">
+            <div className="recap-title stk-res-title"><span>À commander d'après l'état des stocks</span></div>
+            <div className="tbl-wrap"><table className="tbl tbl-cards stk-tbl">
+              <thead><tr><th>Article</th><th>Résidence</th><th>Stock estimé</th><th>Quantité conseillée</th>{admin && <th></th>}</tr></thead>
+              <tbody>
+                {suggestions.map(({ p, x, deja }) => (
+                  <tr key={p.id}>
+                    <td className="card-title">{p.nom}</td>
+                    <td data-label="Résidence">{RESIDENCE_LIBELLE[p.residence]}</td>
+                    <td data-label="Stock estimé">{x.stockEstime}</td>
+                    <td data-label="Quantité conseillée">{quantiteConseillee(p, x)}</td>
+                    {admin && (
+                      <td className="stk-actions">
+                        {deja ? <span className="stk-desc">déjà dans la liste</span> : (
+                          <button type="button" className="ghost" disabled={busy}
+                            onClick={() => envoyer({ op: "ajouter", article: { residence: p.residence, article: p.nom, quantite: quantiteConseillee(p, x), statut: "a_commander" } }, `${p.nom} ajouté à la commande.`)}>
+                            + Ajouter à la commande
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          </section>
         )}
 
         {articles && vue === "commandes" && residencesAffichees.map(r => {
