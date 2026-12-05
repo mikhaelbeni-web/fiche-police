@@ -30,25 +30,25 @@ test("jeton forgé (expiration rallongée ou signature fausse) refusé", () => {
   assert.equal(h.verifySession(req({ cookies: [accessCookie()] })), true);
 });
 
-test("bon code : cookie de 5 h et heure d'expiration renvoyée", () => {
+test("bon code : cookie de 5 h et heure d'expiration renvoyée", async () => {
   const r = res();
-  auth(req({ method: "POST", body: { code: "4242" } }), r);
+  await auth(req({ method: "POST", body: { code: "4242" } }), r);
   assert.equal(r.statusCode, 200);
   assert.match(r.headers["set-cookie"], /Max-Age=18000/);
   assert.match(r.headers["set-cookie"], /HttpOnly/);
   assert.ok(r.body.expiresAt > Date.now() / 1000 + 4.9 * 3600);
 });
 
-test("mauvais code : 401 sans cookie", () => {
+test("mauvais code : 401 sans cookie", async () => {
   const r = res();
-  auth(req({ method: "POST", body: { code: "0000" } }), r);
+  await auth(req({ method: "POST", body: { code: "0000" } }), r);
   assert.equal(r.statusCode, 401);
   assert.equal(r.headers["set-cookie"], undefined);
 });
 
-test("GET : l'usage ne prolonge pas la session (aucun nouveau cookie)", () => {
+test("GET : l'usage ne prolonge pas la session (aucun nouveau cookie)", async () => {
   const r = res();
-  auth(req({ cookies: [accessCookie()] }), r);
+  await auth(req({ cookies: [accessCookie()] }), r);
   assert.equal(r.body.authenticated, true);
   assert.ok(r.body.expiresAt > 0);
   assert.equal(r.headers["set-cookie"], undefined);

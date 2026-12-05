@@ -8,6 +8,7 @@
 import { verifySession } from "../../../lib/hostaway";
 import { readDoc, writeDoc, isStoreConfigured } from "../../../lib/adminStore";
 import { addDays } from "../../../lib/croisement";
+import { nomConnecte } from "../../../lib/utilisateursStore";
 import { appliquerDecisionNS, lignesASuivre, parisToday } from "../../../lib/noShow";
 import { docNom } from "./index";
 
@@ -28,7 +29,10 @@ export default async function handler(req, res) {
       return res.status(200).json({ jours, joursVerifies: Object.keys(parDate).sort(), lignes, aTraiter: lignes.filter(l => !l.decision).length });
     }
     if (req.method === "POST") {
-      const b = req.body || {};
+      const b = { ...(req.body || {}) };
+      // Connecté avec son code personnel : c'est son prénom qui signe la décision.
+      const moi = await nomConnecte(req);
+      if (moi) b.par = moi;
       let suivi;
       try { suivi = appliquerDecisionNS((await readDoc(DOC_SUIVI)) || {}, b); }
       catch (e) { return res.status(400).json({ error: e.message }); }
