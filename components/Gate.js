@@ -1,10 +1,15 @@
 // components/Gate.js
-// Verrou d'accès partagé. Vérification du code CÔTÉ SERVEUR (/api/auth).
+// Verrou d'entrée. Vérification du code CÔTÉ SERVEUR (/api/auth). Le code personnel
+// d'un utilisateur (Espace admin > Utilisateurs) dit aussi QUI est connecté : son
+// prénom est fourni à toutes les pages (components/Identite.js, lib/staff.js).
+// L'ancien code commun reste accepté tant que l'admin ne l'a pas coupé.
 // Le code n'est jamais présent dans le bundle navigateur.
 // La session dure 5 h après la saisie du code : passé ce délai, le verrou se referme
 // tout seul (même si la page est restée ouverte) et il faut retaper le code.
 import { useState, useEffect } from "react";
 import { useEcheance, echeanceDepuisServeur } from "../hooks/useEcheance";
+import { IdentiteContext } from "./Identite";
+import { setIdentiteSession } from "../lib/staff";
 
 export default function Gate({ children }) {
   const [state, setState] = useState("checking"); // checking | locked | unlocked
@@ -13,10 +18,28 @@ export default function Gate({ children }) {
   const [busy, setBusy] = useState(false);
   const [echeance, setEcheance] = useState(null);
   const [expiree, setExpiree] = useState(false);
+  const [raison, setRaison] = useState("");
+  const [identite, setIdentite] = useState({ nom: null, personnelGere: false });
 
-  useEcheance(echeance, () => {
-    setEcheance(null); setCode(""); setErr(""); setExpiree(true); setState("locked");
-  });
+  // À appeler AVANT de rendre les pages : elles lisent le prénom au montage.
+  function appliquerIdentite(d) {
+    const nom = d.nom || null;
+    setIdentiteSession(nom);
+    setIdentite(prev => (prev.nom === nom && prev.personnelGere === Boolean(d.personnelGere)) ? prev : { nom, personnelGere: Boolean(d.personnelGere) });
+  }
+
+  function verrouiller(message) {
+    setEcheance(null); setCode(""); setErr(""); setRaison(message || ""); setState("locked");
+  }
+
+  async function changerDePersonne() {
+    try { await fetch("/api/auth", { method: "DELETE" }); } catch { /* le cookie expire de toute façon */ }
+    setIdentiteSession(null);
+    setExpiree(false);
+    verrouiller("");
+  }
+
+  useEcheance(echeance, () => { setExpiree(true); verrouiller(""); });
 
   // L'horloge locale ne suffit pas (veille de l'ordinateur, onglet resté ouvert,
   // cookie effacé) : au retour sur l'onglet, on redemande au serveur si la session
@@ -30,15 +53,19 @@ export default function Gate({ children }) {
       fetch("/api/auth", { method: "GET", cache: "no-store" })
         .then(r => r.json())
         .then(d => {
-          if (d.authenticated) setEcheance(echeanceDepuisServeur(d.expiresAt, d.serverNowMs));
-          else { setEcheance(null); setCode(""); setErr(""); setExpiree(true); setState("locked"); }
+          if (d.authenticated) { appliquerIdentite(d); setEcheance(echeanceDepuisServeur(d.expiresAt, d.serverNowMs)); }
+          else { setExpiree(!d.raison); verrouiller(d.raison); }
         })
         .catch(() => { /* réseau coupé : on garde l'état, le minuteur reste actif */ })
         .finally(() => { enCours = false; });
     };
     document.addEventListener("visibilitychange", reverifier);
     window.addEventListener("focus", reverifier);
+    // Toutes les 2 min aussi : un utilisateur supprimé ou retiré du poste par l'admin
+    // est mis dehors même si personne ne touche à l'onglet.
+    const minuteur = setInterval(reverifier, 120000);
     return () => {
+      clearInterval(minuteur);
       document.removeEventListener("visibilitychange", reverifier);
       window.removeEventListener("focus", reverifier);
     };
@@ -50,6 +77,8 @@ export default function Gate({ children }) {
       .then(r => r.json())
       .then(d => {
         if (!alive) return;
+        if (d.authenticated) appliquerIdentite(d);
+        else setRaison(d.raison || "");
         setEcheance(d.authenticated ? echeanceDepuisServeur(d.expiresAt, d.serverNowMs) : null);
         setState(d.authenticated ? "unlocked" : "locked");
       })
@@ -69,8 +98,9 @@ export default function Gate({ children }) {
       });
       const d = await r.json();
       if (d.authenticated) {
+        appliquerIdentite(d);
         setEcheance(echeanceDepuisServeur(d.expiresAt, d.serverNowMs));
-        setExpiree(false); setCode("");
+        setExpiree(false); setRaison(""); setCode("");
         setState("unlocked");
       }
       else { setErr(d.error || "Code incorrect"); setCode(""); }
@@ -82,13 +112,19 @@ export default function Gate({ children }) {
   }
 
   if (state === "checking") return null;
-  if (state === "unlocked") return children;
+  if (state === "unlocked") {
+    return (
+      <IdentiteContext.Provider value={{ ...identite, changerDePersonne }}>
+        {children}
+      </IdentiteContext.Provider>
+    );
+  }
 
   return (
     <div className="gate">
       <div className="gate-box">
         <div className="gate-title">Résidences</div>
-        <div className="gate-sub">{expiree ? "Session terminée (5 h) : retape le code" : "Code d\u2019accès requis"}</div>
+        <div className="gate-sub">{raison || (expiree ? "Session terminée (5 h) : retape ton code" : "Tape ton code")}</div>
         <input
           type="password"
           inputMode="numeric"

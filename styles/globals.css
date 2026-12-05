@@ -2202,7 +2202,7 @@ body {
 
 /* ===== Espace admin, refonte 13/11 (ordinateur d'abord ; téléphone : simple repli) ===== */
 .admin-page .recap { font-size: 15px; }
-.adm-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0 18px; }
+.adm-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 16px 0 18px; }
 .adm-tabs button { text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 64px; }
 .adm-tabs button b { font-size: 16px; color: var(--ink); }
 .adm-tabs button span { font-size: 13px; color: var(--muted); }
@@ -2506,3 +2506,20 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
 .stk-barre .stk-btn { background: #fff; border: 1px solid var(--field-border); color: var(--accent); font-weight: 600; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
 .stk-barre .stk-btn:hover:not(:disabled) { background: var(--info-bg); }
 .stk-lien-admin { align-self: center; font-size: 13px; color: var(--accent); }
+
+/* Espace admin > Utilisateurs (un code par personne) */
+.usr .rg-card h3 .usr-compte { font-size: 13px; font-weight: 400; color: var(--muted); }
+.usr-tbl td { font-size: 14px; vertical-align: middle; }
+.usr-tbl td input:not([type="checkbox"]) { min-width: 160px; }
+.usr-tbl tr.usr-parti td { color: var(--muted); background: #fafafa; }
+.usr-poste { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.usr-code { display: inline-flex; align-items: center; gap: 6px; }
+.usr-code input { width: 130px; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+.usr-actions { white-space: nowrap; }
+.usr-actions button + button { margin-left: 6px; }
+.usr-ajout { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.usr-ajout .usr-nom { min-width: 200px; }
+.usr-suggest button { padding: 4px 10px; font-size: 13px; }
+.usr-donne { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 12px 0; padding: 12px 16px; border-radius: 10px; background: var(--ok-bg); color: var(--ink); font-size: 14px; }
+.usr-donne-code { font-size: 24px; font-weight: 700; letter-spacing: 4px; font-variant-numeric: tabular-nums; color: var(--ok); }
+.usr-donne span:not(.usr-donne-code) { flex: 1 1 280px; color: var(--muted); font-size: 13px; }

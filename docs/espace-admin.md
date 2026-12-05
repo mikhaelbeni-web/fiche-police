@@ -145,3 +145,32 @@ L'historique (GET /devices/{id}/activity) répond 403 « Forbidden » malgré le
   « synchro en cours » ou « erreur Nuki » sur les codes concernés.
 - Création (`/api/admin/nuki/creer`) : même code sur plusieurs serrures, permanent ou avec
   début et fin. Historique : `/api/admin/nuki/historique?jours=7[&smartlockId=…]`.
+
+## Utilisateurs (un code par personne)
+
+Onglet **Utilisateurs** de l'Espace admin (`components/admin/Utilisateurs.js`,
+route `/api/admin/utilisateurs`, règles `lib/utilisateurs.js`).
+
+- Une personne = un prénom + un code personnel de 4 à 8 chiffres. Le code **seul**
+  ouvre le logiciel au verrou d'entrée et dit qui est connecté : pas d'identifiant.
+- Le code n'est jamais stocké en clair : empreinte HMAC-SHA256 (clé dérivée de
+  `SESSION_SECRET`), dans le document chiffré `admin_prive/utilisateurs`. Il s'affiche
+  une seule fois, à la création ; un code oublié se remplace, il ne se relit pas.
+- Deux personnes ne peuvent pas avoir le même code ; le code commun ne peut pas
+  devenir un code personnel.
+- **En poste / Plus en poste** : seuls les utilisateurs en poste peuvent entrer et
+  apparaissent dans les listes de prénoms (Check-list, No show, Espèces, Stocks…).
+  Retirer quelqu'un du poste ou le supprimer ferme sa session ouverte (vérifiée au
+  retour sur l'onglet et toutes les 2 min).
+- Session personnelle : cookie `fp_session` `v3.<exp>.<uid>.<HMAC>`, mêmes 5 h sans
+  prolongation que le code commun. Le prénom signe côté serveur les décisions no show
+  et les comptages de stock (le prénom envoyé par la page est ignoré).
+- **Transition** : tant que l'admin ne l'a pas coupé, l'ancien code commun
+  (`ACCESS_CODE`) ouvre encore le logiciel, sans prénom ; la personne choisit alors
+  son prénom dans la liste des utilisateurs en poste. Le couper exige au moins un
+  utilisateur en poste ; l'admin doit avoir **son propre** utilisateur, puisque
+  l'Espace admin s'ouvre après le verrou d'entrée.
+- Tant qu'aucun utilisateur n'est créé, les pages gardent l'ancienne liste
+  `staff_members`.
+- Frein aux essais : 10 codes faux depuis la même adresse bloquent 10 minutes
+  (mémoire de l'instance serveur).

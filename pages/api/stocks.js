@@ -7,6 +7,7 @@
 import { verifySession } from "../../lib/hostaway";
 import { isAdminRequest } from "../../lib/adminAuth";
 import { lireStocks, modifierStocks } from "../../lib/stocksStore";
+import { nomConnecte } from "../../lib/utilisateursStore";
 
 export default async function handler(req, res) {
   if (req.method !== "GET" && req.method !== "POST") {
@@ -19,7 +20,9 @@ export default async function handler(req, res) {
   try {
     if (req.method === "GET") return res.status(200).json({ ...(await lireStocks()), admin });
     const b = req.body && typeof req.body === "object" ? req.body : {};
-    const d = await modifierStocks({ op: b.op, date: b.date, par: b.par, quantites: b.quantites, produitId: b.produitId, quantite: b.quantite }, { admin });
+    // Connecté avec son code personnel : c'est son prénom qui signe, pas celui envoyé par la page.
+    const par = (await nomConnecte(req)) || b.par;
+    const d = await modifierStocks({ op: b.op, date: b.date, par, quantites: b.quantites, produitId: b.produitId, quantite: b.quantite }, { admin });
     return res.status(200).json({ ok: true, ...d, admin });
   } catch (e) {
     return res.status(e.status || 502).json({ ok: false, error: e.message || "Opération impossible." });

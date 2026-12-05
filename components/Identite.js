@@ -1,0 +1,13 @@
+// components/Identite.js
+// Qui est connecté, d'après le code saisi au verrou d'entrée (Gate) :
+//   nom            prénom de l'utilisateur (code personnel), ou null (ancien code commun)
+//   personnelGere  true dès que l'admin a créé des utilisateurs : la liste des prénoms
+//                  se gère alors dans l'Espace admin, plus depuis les pages
+//   changerDePersonne()  ferme la session : la personne suivante tape son propre code
+import { createContext, useContext } from "react";
+
+export const IdentiteContext = createContext({ nom: null, personnelGere: false, changerDePersonne: () => {} });
+
+export function useIdentite() {
+  return useContext(IdentiteContext);
+}

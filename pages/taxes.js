@@ -5,6 +5,7 @@ import CodeModal from "../components/CodeModal";
 import { useCodeGate } from "../hooks/useCodeGate";
 import { useInterrupteur5h } from "../hooks/useEcheance";
 import { listStaff, ensureStaff, deleteStaff } from "../lib/staff";
+import { useIdentite } from "../components/Identite";
 
 const KEY_KEY = "hostaway_api_key";
 const ACCOUNT_KEY = "hostaway_account";
@@ -457,7 +458,10 @@ function CashCurrent({ fs, entries, unrecovered, recoveries, baseline, sumClient
   const [designation, setDesignation] = useState("");
   const [fournisseur, setFournisseur] = useState("");
   const [amount, setAmount] = useState("");
-  const [saisiPar, setSaisiPar] = useState("");
+  const { nom: moi, personnelGere } = useIdentite();
+  // Connecté avec son code personnel : c'est forcément lui/elle qui saisit.
+  const [saisiPar, setSaisiPar] = useState(moi || "");
+  useEffect(() => { if (moi) setSaisiPar(moi); }, [moi]);
   const [staffList, setStaffList] = useState([]);
   const [staffAdmin, setStaffAdmin] = useInterrupteur5h(); // se referme seul 5 h après le code
   const [newStaffName, setNewStaffName] = useState("");
@@ -638,17 +642,19 @@ function CashCurrent({ fs, entries, unrecovered, recoveries, baseline, sumClient
       <div className="linen-form">
         <div className={`linen-form-row recep-row${saisiPar ? "" : " a-remplir"}`}>
           <label className="t-strong">Réceptionniste (obligatoire)
-            <select value={saisiPar} onChange={e => setSaisiPar(e.target.value)}>
+            <select value={saisiPar} onChange={e => setSaisiPar(e.target.value)} disabled={Boolean(moi)}>
               <option value="">— Qui saisit ? —</option>
-              {staffList.map(name => <option key={name} value={name}>{name}</option>)}
+              {(moi && !staffList.includes(moi) ? [moi, ...staffList] : staffList).map(name => <option key={name} value={name}>{name}</option>)}
             </select>
           </label>
           {!saisiPar && <span className="pill warn">À renseigner avant toute saisie</span>}
-          <button type="button" onClick={toggleStaffAdmin} className="ghost push-right">
-            {staffAdmin ? "✓ Édition liste active" : "Gérer la liste"}
-          </button>
+          {personnelGere
+            ? <span className="note push-right">Liste gérée dans l&apos;Espace admin (Utilisateurs)</span>
+            : <button type="button" onClick={toggleStaffAdmin} className="ghost push-right">
+                {staffAdmin ? "✓ Édition liste active" : "Gérer la liste"}
+              </button>}
         </div>
-        {staffAdmin && (
+        {staffAdmin && !personnelGere && (
           <div className="panel">
             <div className="panel-title">Réceptionnistes (liste partagée avec la Check-list)</div>
             <div className="panel-row">
