@@ -1,0 +1,166 @@
+// tests/no-show.test.mjs
+// Onglet No show (lib/noShow.js, pages/api/no-show.js) :
+//   - une ligne par appartement arrivé le jour demandé, clients seulement ;
+//   - Nuki : code retrouvé par sa valeur, utilisé / jamais utilisé / absent / partagé ;
+//   - igloohome : PIN de la résa dans l'historique de la serrure de l'appartement ;
+//   - la valeur des codes ne sort jamais (ni code de résa, ni PIN d'événement) ;
+//   - route : session exigée, GET seulement.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { SESSION_SECRET, req, res } from "./helpers.mjs";
+
+process.env.SESSION_SECRET = SESSION_SECRET;
+const ns = await import("../lib/noShow.js");
+
+const D = "2026-12-04";
+const resa = o => ({ status: "new", arrivalDate: D, departureDate: "2026-12-06", channelName: "bookingcom", ...o });
+const RAW = [
+  resa({ id: 1, guestName: "Client Villiers", listingMapId: 446874, doorCode: "345678" }),          // Studio V3
+  resa({ id: 2, guestName: "Client Lantiez", listingMapId: 372378, doorCode: "456789", channelName: "airbnbOfficial" }), // A3
+  resa({ id: 3, guestName: "Client Cosy", listingMapId: 567565, reservationUnit: [{ listingUnitId: 80082 }], doorCode: "4821" }),
+  resa({ id: 4, guestName: "Client Zen", listingMapId: 567568, doorCode: "7777" }),
+  resa({ id: 5, guestName: "Annulé", listingMapId: 567568, status: "cancelled", doorCode: "1111" }),
+  resa({ id: 6, guestName: "Proprio", listingMapId: 567569, status: "ownerStay" }),
+  resa({ id: 7, guestName: "Autre jour", listingMapId: 567570, arrivalDate: "2026-12-03" }),
+  resa({ id: 8, guestName: "Sans code", listingMapId: 372407 }),                                      // A4
+  resa({ id: 9, guestName: "Deep", listingMapId: 567560, doorCode: "567891" }),
+];
+
+test("dates de Paris", () => {
+  assert.equal(new Date(ns.parisMidnightMs("2026-12-04")).toISOString(), "2026-12-03T23:00:00.000Z");
+  assert.equal(new Date(ns.parisMidnightMs("2026-07-04")).toISOString(), "2026-07-03T22:00:00.000Z");
+  assert.equal(ns.hier(Date.parse("2026-12-05T00:30:00+01:00")), "2026-12-04");
+});
+
+test("lignes : clients confirmés arrivés le jour demandé, une par appartement", () => {
+  const l = ns.lignesArrivees(RAW, D);
+  assert.deepEqual(l.map(x => x.reservationId).sort(), ["1", "2", "3", "4", "8", "9"]);
+  const cosy = l.find(x => x.reservationId === "3");
+  assert.equal(cosy.appartement, "COSY 10");
+  assert.equal(ns.systemeDe(cosy), "igloohome");
+  assert.equal(ns.systemeDe(l.find(x => x.reservationId === "9")), "Nuki");
+  assert.equal(ns.systemeDe(l.find(x => x.reservationId === "1")), "Nuki");
+  assert.equal(l.find(x => x.reservationId === "2").ota, "Airbnb");
+});
+
+test("serrure Nuki de l'appartement d'après son nom", () => {
+  const v3 = { residence: "Villiers", unitNumber: "V3", appartementId: "446874" };
+  assert.ok(ns.serrureDeLAppartement("Villiers III", v3));
+  assert.ok(!ns.serrureDeLAppartement("Villiers II", v3));
+  assert.ok(!ns.serrureDeLAppartement("Villiers V7/V8 INTER", v3));
+  assert.ok(ns.serrureDeLAppartement("Villiers 8 new", { residence: "Villiers", unitNumber: "V8" }));
+  assert.ok(ns.serrureDeLAppartement("A3", { residence: "Lantiez", unitNumber: "A3" }));
+  assert.ok(ns.serrureDeLAppartement("bureau LRLB", { residence: "Belleville", appartementId: "567560" }));
+});
+
+const SERRURES = [
+  { smartlockId: 11, name: "Villiers III", serverState: 0 },
+  { smartlockId: 21, name: "A3", serverState: 0 },
+  { smartlockId: 22, name: "A4", serverState: 0 },
+  { smartlockId: 31, name: "bureau LRLB", serverState: 4 },
+];
+const AUTHS = [
+  { id: "aa01", smartlockId: 11, type: 13, name: "booking-1", code: 345678, enabled: true, lastActiveDate: "2026-12-04T19:42:00.000Z" },
+  { id: "aa02", smartlockId: 21, type: 13, name: "T-2", code: 456789, enabled: true, lastActiveDate: null },
+  { id: "aa03", smartlockId: 31, type: 13, name: "Deep", code: 567891, enabled: true, lastActiveDate: "2026-11-01T10:00:00.000Z" },
+];
+
+function brut(o) { return JSON.stringify(o); }
+
+test("vérification complète : statuts et aucune valeur de code dans le résultat", async () => {
+  const lignes = ns.lignesArrivees(RAW, D);
+  const journaux = [];
+  const nuki = { serrures: SERRURES, auths: AUTHS, lireJournal: async (s, a, from) => { journaux.push([s, a, from]); return []; } };
+  const IGL = {
+    IGL_COSY: [
+      { activityTimeAt: "2026-12-04T16:10:00.000Z", activityType: "CREATE_NEW_PIN_VIA_BLUETOOTH", pin: "4821" },
+      { activityTimeAt: "2026-12-04T21:05:00.000Z", activityType: "UNLOCK_BY_PIN", pin: "4821" },
+    ],
+    IGL_ZEN: [
+      { activityTimeAt: "2026-12-04T22:00:00.000Z", activityType: "UNLOCK_BY_PIN_FAILED", pin: "7777" },
+      { activityTimeAt: "2026-12-04T22:01:00.000Z", activityType: "UNLOCK_BY_PIN", pin: "999999" },
+    ],
+  };
+  const lus = [];
+  const igloo = {
+    deviceParAppart: ns.inverserCorrespondance({ IGL_COSY: { cible: "80082", nom: "Cosy 10" }, IGL_ZEN: { cible: "567568", nom: "Zen 62" }, IGL_X: { cible: "ignorer" } }),
+    lireActivite: async (id, from) => { lus.push(id); return { evenements: IGL[id] || [], pageSuivanteRestante: false, debutAtteint: true }; },
+  };
+  const out = await ns.verifierNoShow({ lignes, date: D, nuki, igloo });
+  const par = Object.fromEntries(out.map(r => [r.reservationId, r]));
+  assert.equal(par["1"].statut, "ok");
+  assert.match(par["1"].detail, /04\/12 20h42/);
+  assert.equal(par["1"].codeSurLaPorte, true);
+  assert.equal(par["2"].statut, "alerte", "code présent mais jamais utilisé");
+  assert.deepEqual(journaux.map(j => j.slice(0, 2)).sort(), [["21", "aa02"], ["31", "aa03"]]);
+  assert.equal(journaux[0][2], "2026-12-03T23:00:00.000Z");
+  assert.equal(par["3"].statut, "ok", "PIN utilisé, la création du PIN ne compte pas");
+  assert.match(par["3"].detail, /UNLOCK_BY_PIN/);
+  assert.equal(par["4"].statut, "tentative");
+  assert.equal(par["8"].statut, "sans-code");
+  assert.equal(par["9"].statut, "a-verifier", "serrure hors ligne : on ne conclut pas");
+  // Aucune valeur de code dans la réponse.
+  const s = brut(out);
+  for (const c of ["345678", "456789", "4821", "7777", "567891", "999999"]) assert.ok(!s.includes(c), `fuite du code ${c}`);
+  assert.ok(out.every(r => !("code" in r)));
+});
+
+test("Nuki : code absent des serrures, code partagé", async () => {
+  const l = { reservationId: "x", residence: "Lantiez", unitNumber: "A1", appartementId: "371952", code: "222222" };
+  const debutMs = ns.parisMidnightMs(D);
+  let r = await ns.verifierNuki(l, { serrures: SERRURES, auths: AUTHS, debutMs });
+  assert.equal(r.statut, "introuvable");
+  r = await ns.verifierNuki({ ...l, code: "333333" }, {
+    serrures: SERRURES, debutMs,
+    auths: [{ id: "bb", smartlockId: 21, type: 13, name: "Code d'entrée", code: 333333, lastActiveDate: "2026-12-04T20:00:00Z" }],
+  });
+  assert.equal(r.statut, "a-verifier");
+});
+
+test("Nuki : le journal prouve l'utilisation quand lastActiveDate manque", async () => {
+  const l = { reservationId: "x", residence: "Lantiez", unitNumber: "A3", appartementId: "372378", code: "456789" };
+  const r = await ns.verifierNuki(l, {
+    serrures: SERRURES, auths: AUTHS, debutMs: ns.parisMidnightMs(D),
+    lireJournal: async () => [
+      { authId: "autre", action: 1, state: 0, date: "2026-12-04T18:00:00Z" },
+      { authId: "aa02", action: 1, state: 224, date: "2026-12-04T18:01:00Z" },
+      { authId: "aa02", action: 1, state: 0, date: "2026-12-04T18:02:00Z" },
+    ],
+  });
+  assert.equal(r.statut, "ok");
+  assert.match(r.detail, /19h02/);
+});
+
+test("igloohome : appartement sans serrure attribuée, historique partiel", async () => {
+  const l = { reservationId: "x", residence: "Belleville", appartementId: "80083", code: "1234" };
+  const debutMs = ns.parisMidnightMs(D);
+  assert.equal((await ns.verifierIgloo(l, { deviceParAppart: {}, lireActivite: async () => ({}), debutMs })).statut, "erreur");
+  const r = await ns.verifierIgloo(l, { deviceParAppart: { 80083: { id: "I", nom: "Cosy 20" } }, debutMs,
+    lireActivite: async () => ({ evenements: [], pageSuivanteRestante: true, debutAtteint: false }) });
+  assert.equal(r.statut, "a-verifier");
+});
+
+test("route : session exigée, GET seulement", async () => {
+  const { default: handler } = await import("../pages/api/no-show/index.js");
+  let r = res(); await handler(req({ method: "POST" }), r);
+  assert.equal(r.statusCode, 405);
+  r = res(); await handler(req(), r);
+  assert.equal(r.statusCode, 401);
+});
+
+test("tâche automatique : 404 sans le bon secret Vercel", async () => {
+  const { default: sync, autorise } = await import("../pages/api/no-show/sync.js");
+  delete process.env.CRON_SECRET;
+  let r = res(); await sync(req(), r);
+  assert.equal(r.statusCode, 404, "sans CRON_SECRET configuré, la route n'existe pas");
+  process.env.CRON_SECRET = "secret-cron-de-test";
+  const avec = h => ({ ...req(), headers: { ...req().headers, authorization: h } });
+  assert.equal(autorise(avec("Bearer mauvais")), false);
+  assert.equal(autorise(avec("Bearer secret-cron-de-test")), true);
+  r = res(); await sync(avec("Bearer mauvais"), r);
+  assert.equal(r.statusCode, 404);
+  delete process.env.HOSTAWAY_ACCOUNT_ID; delete process.env.HOSTAWAY_API_KEY;
+  r = res(); await sync(avec("Bearer secret-cron-de-test"), r);
+  assert.equal(r.statusCode, 500, "variables Hostaway absentes : erreur claire, aucun appel");
+  delete process.env.CRON_SECRET;
+});

@@ -18,6 +18,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 const ALL_ITEMS = [
   { href: "/", label: "Fiches de police" },
   { href: "/arrivees", label: "Arrivées" },
+  { href: "/no-show", label: "No show" },
   { href: "/menage", label: "Ménages" },
   { href: "/checklist", label: "Check-list" },
   { href: "/commande-linge", label: "Commande linge" },
