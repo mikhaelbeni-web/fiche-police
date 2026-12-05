@@ -41,7 +41,7 @@ function Incendie({ verrouiller, changerCode, importRapide, finImport }) {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) { setConfigured(false); setReady(true); return; }
       const { db } = await import("../lib/firebase");
-      const f = await import("firebase/firestore");
+      const f = await import("../lib/firestoreTrace");
       const api = { db, ...f };
       setFs(api);
       await charger(api, true);

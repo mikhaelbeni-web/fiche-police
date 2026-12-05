@@ -123,7 +123,7 @@ function Arrivees() {
     try {
       const { isFirebaseConfigured, db } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) return;
-      const { collection, getDocs, query, where } = await import("firebase/firestore");
+      const { collection, getDocs, query, where } = await import("../lib/firestoreTrace");
       const snap = await getDocs(query(collection(db, NOTES_COLLECTION), where("date", ">=", f), where("date", "<=", t)));
       const byId = {};
       snap.forEach(d => { byId[d.id] = d.data(); });

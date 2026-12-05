@@ -133,7 +133,7 @@ function Checklist() {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) { setConfigured(false); setReady(true); return; }
       const { db } = await import("../lib/firebase");
-      const { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, orderBy } = await import("firebase/firestore");
+      const { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, orderBy } = await import("../lib/firestoreTrace");
       const a = { db, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, orderBy };
       setApi(a);
       try { setStaffList(await listStaff(a)); } catch { /* collection pas encore créée */ }

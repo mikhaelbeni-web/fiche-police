@@ -6,6 +6,7 @@
 // Le code envoyé n'est jamais journalisé ni renvoyé.
 import { requireAdminApi } from "../../../../lib/adminAuth";
 import { validerDemande, executerMasse, isNukiConfigured } from "../../../../lib/nuki";
+import { journaliser } from "../../../../lib/journalStore";
 
 export const config = { maxDuration: 60 };
 
@@ -19,5 +20,10 @@ export default async function handler(req, res) {
   const err = validerDemande(demande);
   if (err) return res.status(400).json({ ok: false, etape: "contrôle", error: err });
   const resultats = await executerMasse(demande);
+  await journaliser(req, { type: demande.action === "supprimer" ? "suppression" : "modification", collection: "nuki", docId: String(demande.action || ""), page: "/codes/admin", changements: [
+    { champ: "action", avant: "", apres: String(demande.action || "") },
+    { champ: "codes visés", avant: "", apres: String((demande.items || []).length) },
+    ...(demande.nom ? [{ champ: "nouveau nom", avant: "", apres: demande.nom }] : []),
+  ] });
   return res.status(200).json({ ok: true, action: demande.action, resultats });
 }

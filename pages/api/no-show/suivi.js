@@ -9,6 +9,8 @@ import { verifySession } from "../../../lib/hostaway";
 import { readDoc, writeDoc, isStoreConfigured } from "../../../lib/adminStore";
 import { addDays } from "../../../lib/croisement";
 import { nomConnecte } from "../../../lib/utilisateursStore";
+import { journaliser } from "../../../lib/journalStore";
+import { changementsEntre } from "../../../lib/journal";
 import { appliquerDecisionNS, lignesASuivre, parisToday } from "../../../lib/noShow";
 import { docNom } from "./index";
 
@@ -34,9 +36,13 @@ export default async function handler(req, res) {
       const moi = await nomConnecte(req);
       if (moi) b.par = moi;
       let suivi;
-      try { suivi = appliquerDecisionNS((await readDoc(DOC_SUIVI)) || {}, b); }
+      const precedent = (await readDoc(DOC_SUIVI)) || {};
+      const avant = (precedent.decisions && precedent.decisions[b.cle]) || null;
+      try { suivi = appliquerDecisionNS(precedent, b); }
       catch (e) { return res.status(400).json({ error: e.message }); }
       await writeDoc(DOC_SUIVI, suivi);
+      await journaliser(req, { type: "modification", collection: "noshow", docId: String(b.cle || ""), page: "/no-show",
+        changements: changementsEntre(avant, suivi.decisions[b.cle] || null) });
       return res.status(200).json({ ok: true, decision: suivi.decisions[b.cle] || null });
     }
     res.setHeader("Allow", "GET, POST");

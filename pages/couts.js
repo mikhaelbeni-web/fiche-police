@@ -49,7 +49,7 @@ function Couts() {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) return;
       const { db } = await import("../lib/firebase");
-      const { collection, getDocs, query, orderBy } = await import("firebase/firestore");
+      const { collection, getDocs, query, orderBy } = await import("../lib/firestoreTrace");
       const snap = await getDocs(query(collection(db, "extra_menages"), orderBy("date", "desc")));
       setExtraMenages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       const snapH = await getDocs(query(collection(db, "menages_masques"), orderBy("date", "desc")));

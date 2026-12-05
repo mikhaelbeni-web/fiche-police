@@ -8,6 +8,7 @@ import {
   isAdminConfigured, hasAccessSession, verifyPassword, makeAdminToken, adminCookieHeader,
   loginBlocked, recordLoginFailure, clearLoginFailures,
 } from "../../../lib/adminAuth";
+import { journaliser } from "../../../lib/journalStore";
 
 const FAIL_DELAY_MS = 800;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -38,6 +39,7 @@ export default async function handler(req, res) {
   }
   clearLoginFailures(req);
   const { token, exp } = makeAdminToken();
+  await journaliser(req, { type: "connexion-admin", collection: "session", docId: "" });
   res.setHeader("Set-Cookie", adminCookieHeader(token));
   return res.status(200).json({ ok: true, expiresAt: exp });
 }

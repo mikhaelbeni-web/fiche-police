@@ -133,7 +133,7 @@ export default function FactureMenage() {
     try {
       const { isFirebaseConfigured, db } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) return;
-      const { collection, getDocs } = await import("firebase/firestore");
+      const { collection, getDocs } = await import("../lib/firestoreTrace");
       const snap = await getDocs(collection(db, "factures_menage"));
       setHistory(snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.mois.localeCompare(a.mois) || a.residence.localeCompare(b.residence)));
     } catch (e) { /* historique facultatif */ }
@@ -160,7 +160,7 @@ export default function FactureMenage() {
       const fb = await import("../lib/firebase");
       let saved = {};
       if (fb.isFirebaseConfigured()) {
-        const { doc, getDoc, setDoc } = await import("firebase/firestore");
+        const { doc, getDoc, setDoc } = await import("../lib/firestoreTrace");
         const ref = doc(fb.db, "mapping_logements_facture", resi);
         saved = (await getDoc(ref)).data()?.map || {};
         if (Object.keys(newChoices).length) {
@@ -193,7 +193,7 @@ export default function FactureMenage() {
       const { isFirebaseConfigured, db } = await import("../lib/firebase");
       let extras = [], hidden = [];
       if (isFirebaseConfigured()) {
-        const { collection, getDocs, query, orderBy } = await import("firebase/firestore");
+        const { collection, getDocs, query, orderBy } = await import("../lib/firestoreTrace");
         extras = (await getDocs(query(collection(db, "extra_menages"), orderBy("date", "desc")))).docs.map(d => ({ id: d.id, ...d.data() }));
         hidden = (await getDocs(query(collection(db, "menages_masques"), orderBy("date", "desc")))).docs.map(d => ({ id: d.id, ...d.data() }));
       }
@@ -221,7 +221,7 @@ export default function FactureMenage() {
     try {
       const { isFirebaseConfigured, db } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) return;
-      const { doc, setDoc } = await import("firebase/firestore");
+      const { doc, setDoc } = await import("../lib/firestoreTrace");
       const t = bilanControle(full, ign);
       await setDoc(doc(db, "factures_menage", docId(full.residence, full.mois)), { ...full, surfactureHT: t.netHT, brutHT: t.brutHT, compensationHT: t.compensationHT, ignores: ign, importeLe: new Date().toISOString() }, { merge: true });
       loadHistory();
@@ -245,7 +245,7 @@ export default function FactureMenage() {
     try {
       const { isFirebaseConfigured, db } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) return;
-      const { doc, setDoc } = await import("firebase/firestore");
+      const { doc, setDoc } = await import("../lib/firestoreTrace");
       const t = bilanControle(next, ignored);
       await setDoc(doc(db, "factures_menage", id), { remise, surfactureHT: t.netHT }, { merge: true });
     } catch (e) { setStatus("Remise non enregistrée : " + e.message); }
@@ -255,7 +255,7 @@ export default function FactureMenage() {
     setHistory(history.map(x => x.id === h.id ? { ...x, suivi } : x));
     try {
       const { db } = await import("../lib/firebase");
-      const { doc, setDoc } = await import("firebase/firestore");
+      const { doc, setDoc } = await import("../lib/firestoreTrace");
       await setDoc(doc(db, "factures_menage", h.id), { suivi }, { merge: true });
     } catch (e) { setStatus("Suivi non enregistré : " + e.message); }
   }
@@ -264,7 +264,7 @@ export default function FactureMenage() {
     if (!window.confirm(`Supprimer le contrôle ${h.residence} · ${moisLabel(h.mois)} ?`)) return;
     try {
       const { db } = await import("../lib/firebase");
-      const { doc, deleteDoc } = await import("firebase/firestore");
+      const { doc, deleteDoc } = await import("../lib/firestoreTrace");
       await deleteDoc(doc(db, "factures_menage", h.id));
       if (result && docId(result.residence, result.mois) === h.id) setResult(null);
       loadHistory();

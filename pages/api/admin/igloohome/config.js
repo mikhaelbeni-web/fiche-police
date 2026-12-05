@@ -3,6 +3,7 @@
 // croisement. Admin uniquement (404 sinon). Stockage privé et chiffré : lib/adminStore.js.
 // Ne touche jamais igloohome : c'est notre propre configuration.
 import { requireAdminApi } from "../../../../lib/adminAuth";
+import { journaliser } from "../../../../lib/journalStore";
 import { readDoc, writeDoc } from "../../../../lib/adminStore";
 import { emptyConfig, sanitizeConfig } from "../../../../lib/croisement";
 
@@ -20,6 +21,7 @@ export default async function handler(req, res) {
       try { cfg = sanitizeConfig(req.body?.config); }
       catch (e) { return res.status(400).json({ ok: false, etape: "validation", error: e.message }); }
       await writeDoc(DOC, { ...cfg, majLe: new Date().toISOString() });
+      await journaliser(req, { type: "modification", collection: "igloohome", docId: "reglages", page: "/codes/admin", changements: [] });
       return res.status(200).json({ ok: true, config: cfg });
     }
     res.setHeader("Allow", "GET, PUT");
