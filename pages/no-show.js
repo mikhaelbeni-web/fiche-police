@@ -33,21 +33,24 @@ function NoShow() {
   const [loading, setLoading] = useState(false);
   const [seulementAlertes, setSeulementAlertes] = useState(false);
 
+  const [pret, setPret] = useState(false);
   useEffect(() => {
     setDate(parisDay(-1));
     setCreds({ account: localStorage.getItem(ACCOUNT_KEY) || "", key: localStorage.getItem(KEY_KEY) || "" });
+    setPret(true);
   }, []);
 
-  const verifier = useCallback(async (d, c) => {
-    if (!c.account || !c.key) { setStatus("Identifiants Hostaway manquants : configure-les sur la page Fiches."); return; }
+  // Sans « refresh » : résultat de la vérification automatique du matin s'il existe.
+  const verifier = useCallback(async (d, c, refresh = false) => {
     setLoading(true); setData(null);
-    setStatus("Lecture des serrures… (jusqu'à une minute)");
+    setStatus(refresh ? "Lecture des serrures… (jusqu'à une minute)" : "Chargement…");
     try {
-      const r = await fetch(`/api/no-show?date=${d}`, { headers: { "x-hostaway-account": c.account, "x-hostaway-key": c.key } });
+      const headers = c.account && c.key ? { "x-hostaway-account": c.account, "x-hostaway-key": c.key } : {};
+      const r = await fetch(`/api/no-show?date=${d}${refresh ? "&refresh=1" : ""}`, { headers });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       setData(j);
-      setStatus(`Vérifié à ${fmtHeure(j.verifieLe)}`);
+      setStatus(`${j.source === "automatique" ? "Vérification automatique" : "Vérifié"} le ${fmtHeure(j.verifieLe)}`);
     } catch (e) {
       setStatus("Erreur : " + e.message);
     } finally {
@@ -55,7 +58,7 @@ function NoShow() {
     }
   }, []);
 
-  useEffect(() => { if (date && creds.account && creds.key) verifier(date, creds); }, [date, creds, verifier]);
+  useEffect(() => { if (pret && date) verifier(date, creds); }, [pret, date, creds, verifier]);
 
   const lignes = (data?.resultats || []).filter(r => !seulementAlertes || r.statut !== "ok");
   const groupes = [];
@@ -80,7 +83,7 @@ function NoShow() {
           <label>Arrivées du</label>
           <input type="date" value={date} max={parisDay(0)} onChange={e => setDate(e.target.value)} />
         </div>
-        <button onClick={() => verifier(date, creds)} disabled={loading || !date}>↻ Vérifier</button>
+        <button onClick={() => verifier(date, creds, true)} disabled={loading || !date}>↻ Revérifier maintenant</button>
         <label className="ns-filtre"><input type="checkbox" checked={seulementAlertes} onChange={e => setSeulementAlertes(e.target.checked)} /> Masquer les codes activés</label>
         <span className="status">{status}</span>
       </div>
@@ -90,7 +93,7 @@ function NoShow() {
           <div className="recap-head">
             <div>
               <div className="recap-title">{date ? `Clients arrivés le ${fmtFr(date)}` : "No show"}</div>
-              <div className="recap-sub">Le code de la réservation (Hostaway) a-t-il été utilisé sur la serrure depuis le jour d&apos;arrivée ? Nuki : Villiers, Lantiez, Deep 02 · igloohome : reste de Belleville. Lecture seule, aucun code affiché.</div>
+              <div className="recap-sub">Le code de la réservation (Hostaway) a-t-il été utilisé sur la serrure depuis le jour d&apos;arrivée ? Nuki : Villiers, Lantiez, Deep 02 · igloohome : reste de Belleville. Vérifié automatiquement chaque matin vers 9h (arrivées de la veille). Lecture seule, aucun code affiché.</div>
               {data?.journeeEnCours && <div className="recap-sub ns-encours">Journée en cours : des clients peuvent encore arriver ce soir.</div>}
             </div>
             {data && (

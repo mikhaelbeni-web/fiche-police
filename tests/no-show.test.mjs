@@ -141,9 +141,26 @@ test("igloohome : appartement sans serrure attribuée, historique partiel", asyn
 });
 
 test("route : session exigée, GET seulement", async () => {
-  const { default: handler } = await import("../pages/api/no-show.js");
+  const { default: handler } = await import("../pages/api/no-show/index.js");
   let r = res(); await handler(req({ method: "POST" }), r);
   assert.equal(r.statusCode, 405);
   r = res(); await handler(req(), r);
   assert.equal(r.statusCode, 401);
+});
+
+test("tâche automatique : 404 sans le bon secret Vercel", async () => {
+  const { default: sync, autorise } = await import("../pages/api/no-show/sync.js");
+  delete process.env.CRON_SECRET;
+  let r = res(); await sync(req(), r);
+  assert.equal(r.statusCode, 404, "sans CRON_SECRET configuré, la route n'existe pas");
+  process.env.CRON_SECRET = "secret-cron-de-test";
+  const avec = h => ({ ...req(), headers: { ...req().headers, authorization: h } });
+  assert.equal(autorise(avec("Bearer mauvais")), false);
+  assert.equal(autorise(avec("Bearer secret-cron-de-test")), true);
+  r = res(); await sync(avec("Bearer mauvais"), r);
+  assert.equal(r.statusCode, 404);
+  delete process.env.HOSTAWAY_ACCOUNT_ID; delete process.env.HOSTAWAY_API_KEY;
+  r = res(); await sync(avec("Bearer secret-cron-de-test"), r);
+  assert.equal(r.statusCode, 500, "variables Hostaway absentes : erreur claire, aucun appel");
+  delete process.env.CRON_SECRET;
 });
