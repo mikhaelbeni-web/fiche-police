@@ -110,7 +110,7 @@ function Suivi({ rafraichir }) {
                 <td className="apt" data-label="N°">{l.appartement}<div className="card-meta">{l.residence}</div></td>
                 <td data-label="Client">{l.client}</td>
                 <td data-label="OTA">{l.ota}</td>
-                <td data-label="Code donné" className="ns-code">{l.codeDonne || "—"}<div className="card-meta">{l.systeme}{l.serrure ? ` · ${l.serrure}` : ""}</div></td>
+                <td data-label="Code donné" className="ns-code">{l.codeDonne || (l.aCode ? <span className="ns-code-manquant">Revérifier le {jj(l.date)} pour l&apos;afficher</span> : "—")}<div className="card-meta">{l.systeme}{l.serrure ? ` · ${l.serrure}` : ""}</div></td>
                 <td data-label="Résultat"><span className={`pill ${PILL[l.statut] || "info"}`}>{l.libelle}</span><div className="card-meta">{l.detail}</div></td>
                 <td data-label="Note"><input className="ns-note" placeholder="ex. client joint, code 2 inversé" value={notes[l.cle] ?? l.decision?.note ?? ""} onChange={e => setNotes({ ...notes, [l.cle]: e.target.value })} /></td>
                 <td data-label="Décision" className="ns-decision">
@@ -134,6 +134,11 @@ function Suivi({ rafraichir }) {
       )}
     </div>
   );
+}
+
+function jj(d) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || "");
+  return m ? `${m[3]}/${m[2]}` : (d || "");
 }
 
 function fmtCourt(d) {
@@ -247,7 +252,7 @@ function NoShow() {
                   {g.items.map(r => (
                     <tr key={r.reservationId + ":" + r.appartementId} className={ALERTES.has(r.statut) ? "ns-alerte" : ""}>
                       <td className="apt" data-label="N°">{r.appartement}</td>
-                      <td data-label="Client">{r.client}<div className="card-meta">{r.arrivee} → {r.depart}</div></td>
+                      <td data-label="Client">{r.client}<div className="card-meta">{jj(r.arrivee)} → {jj(r.depart)}</div></td>
                       <td data-label="OTA">{r.ota}</td>
                       <td data-label="Serrure">{r.systeme}{r.serrure ? <div className="card-meta">{r.serrure}</div> : null}</td>
                       <td data-label="Résultat"><span className={`pill ${PILL[r.statut] || "info"}`}>{r.libelle}</span></td>

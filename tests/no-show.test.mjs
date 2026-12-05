@@ -95,7 +95,7 @@ test("vérification complète : statuts et aucune valeur de code dans le résult
   assert.deepEqual(journaux.map(j => j.slice(0, 2)).sort(), [["21", "aa02"], ["31", "aa03"]]);
   assert.equal(journaux[0][2], "2026-12-03T23:00:00.000Z");
   assert.equal(par["3"].statut, "ok", "PIN utilisé, la création du PIN ne compte pas");
-  assert.match(par["3"].detail, /UNLOCK_BY_PIN/);
+  assert.match(par["3"].detail, /ouverture par code/);
   assert.equal(par["4"].statut, "tentative");
   assert.equal(par["8"].statut, "sans-code");
   assert.equal(par["9"].statut, "a-verifier", "serrure hors ligne : on ne conclut pas");
