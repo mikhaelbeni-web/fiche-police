@@ -2493,3 +2493,9 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
 .ns-btn.ok { color: var(--ok); border-color: var(--ok-line); }
 .ns-btn:disabled { opacity: .5; cursor: wait; }
 .ns-btn-lien { background: none; border: none; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; padding: 2px 0; }
+/* No show : les deux blocs l'un sous l'autre, sur toute la largeur du PC (comme Arrivées). */
+.menage-page.ns-page { flex-direction: column; align-items: center; gap: 18px; }
+.ns-page .recap { max-width: 1720px; }
+.ns-page .ns-suivi { margin-bottom: 0; }
+.ns-tbl .ns-decision { min-width: 150px; }
+.ns-tbl .ns-btns .ns-btn { white-space: nowrap; }
