@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   }
   const body = req.body && typeof req.body === "object" ? req.body : {};
   try {
-    const d = await modifierStocks({ op: body.op, id: body.id, article: body.article });
+    const d = await modifierStocks({ op: body.op, id: body.id, article: body.article, suivi: body.suivi, point: body.point, pointId: body.pointId });
     return res.status(200).json({ ok: true, ...d });
   } catch (e) {
     return res.status(e.status || 502).json({ ok: false, error: e.message || "Enregistrement impossible.", etape: e.step });

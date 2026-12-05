@@ -111,3 +111,62 @@ test("retour après connexion admin : seulement vers les pages prévues", () => 
   assert.equal(retourAdmin("//exemple.com"), "/codes/admin");
   assert.equal(retourAdmin(undefined), "/codes/admin");
 });
+
+const conso = await import("../lib/stocksConso.js");
+const { sejoursDe } = await import("../pages/api/stocks-analyse.js");
+
+test("consommation : réel = stock + commandé − stock suivant ; prévu = personnes × dose", () => {
+  const suivi = conso.normaliserSuivi({ id: "c1", residence: "Belleville", nom: "Capsule", dose: 1, parColis: 50, points: [
+    { id: "p1", date: "2026-12-01", stock: 100, commande: 200 },
+    { id: "p2", date: "2026-12-10", stock: 220 },
+  ] }, ["Belleville", "Lantiez", "Villiers"]);
+  const sejours = [
+    { residence: "Belleville", arrivee: "2026-12-01", personnes: 2 }, // compté (jour du 1er point inclus)
+    { residence: "Belleville", arrivee: "2026-12-05", personnes: 50 },
+    { residence: "Belleville", arrivee: "2026-12-10", personnes: 3 }, // pas encore consommé au 2e point
+    { residence: "Lantiez", arrivee: "2026-12-05", personnes: 9 },   // autre résidence
+    { residence: "Belleville", arrivee: "2026-12-20", personnes: 40 },
+  ];
+  const a = conso.analyserSuivi(suivi, sejours, "2026-12-12");
+  const p = a.periodes[0];
+  assert.deepEqual([p.personnes, p.reservations, p.prevu, p.reel, p.ecart], [52, 2, 52, 80, 28]);
+  assert.equal(p.verdict, "plus");
+  assert.equal(a.moyenneReelle, 1.54);
+  // Depuis le 10/12 : 3 personnes (dose 1) -> stock estimé 217 ; 30 jours : 40 personnes × 1,54 = 62 -> suffisant.
+  assert.equal(a.prevision.stockEstime, 217);
+  assert.equal(a.prevision.besoin, 62);
+  assert.equal(a.prevision.aCommander, 0);
+  assert.equal(conso.verdict(0.05), "conforme");
+  assert.equal(conso.verdict(-0.3), "moins");
+});
+
+test("réservations Hostaway : confirmées seulement, une ligne par réservation, résidence résolue", () => {
+  const s = sejoursDe([
+    { status: "new", arrivalDate: "2026-12-05", listingMapId: 445498, numberOfGuests: 3 },
+    { status: "cancelled", arrivalDate: "2026-12-05", listingMapId: 445498, numberOfGuests: 4 },
+    { status: "modified", arrivalDate: "2026-12-06", listingMapId: 999, adults: 2 },
+  ], { 999: { residence: "Lantiez" } });
+  assert.deepEqual(s, [
+    { residence: "Villiers", arrivee: "2026-12-05", personnes: 3 },
+    { residence: "Lantiez", arrivee: "2026-12-06", personnes: 2 },
+  ]);
+});
+
+test("admin : suivre un consommable et enregistrer des points ; refusé sans admin", async () => {
+  let r = res();
+  await ecriture(req({ method: "POST", cookies: [accessCookie()], body: { op: "suivi_ajouter", suivi: { nom: "Sucrette" } } }), r);
+  assert.equal(r.statusCode, 404);
+  const c = [accessCookie(), await cookieAdmin()];
+  r = res();
+  await ecriture(req({ method: "POST", cookies: c, body: { op: "suivi_ajouter", suivi: { residence: "Villiers", nom: "Sucrette", unite: "sucrette", dose: "1", parColis: "100" } } }), r);
+  assert.equal(r.statusCode, 200);
+  const s = r.body.suivis.at(-1);
+  assert.deepEqual([s.residence, s.nom, s.dose, s.parColis], ["Villiers", "Sucrette", 1, 100]);
+  assert.ok(r.body.suivis.some(x => x.id === "c-bel-cafe"), "suivis de départ conservés");
+  r = res();
+  await ecriture(req({ method: "POST", cookies: c, body: { op: "point_ajouter", id: s.id, point: { date: "2026-12-05", stock: "40", commande: "200" } } }), r);
+  assert.deepEqual(r.body.suivis.at(-1).points.map(p => [p.date, p.stock, p.commande]), [["2026-12-05", 40, 200]]);
+  r = res();
+  await ecriture(req({ method: "POST", cookies: c, body: { op: "point_ajouter", id: s.id, point: { date: "2026-12-06" } } }), r);
+  assert.equal(r.statusCode, 400);
+});

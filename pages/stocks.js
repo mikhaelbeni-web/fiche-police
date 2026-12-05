@@ -7,6 +7,7 @@ import Head from "next/head";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { adminSessionExpiry } from "../lib/adminAuth";
+import StocksConso from "../components/StocksConso";
 import { useEcheance, echeanceDepuisServeur } from "../hooks/useEcheance";
 import {
   RESIDENCES, RESIDENCE_LIBELLE, STATUTS, STATUT_LIBELLE, STATUTS_EN_COURS, dateFr, dateIso,
@@ -37,6 +38,8 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
   const echeance = useMemo(() => echeanceDepuisServeur(adminExpiresAt, serverNowMs), [adminExpiresAt, serverNowMs]);
   const [admin, setAdmin] = useState(Boolean(adminExpiresAt));
   const [articles, setArticles] = useState(null);
+  const [suivis, setSuivis] = useState([]);
+  const [vue, setVue] = useState("commandes");
   const [erreur, setErreur] = useState("");
   const [statut, setStatut] = useState("");
   const [filtre, setFiltre] = useState("toutes");
@@ -58,6 +61,7 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
         if (annule) return;
         if (!r.ok) { setErreur(d.error || `Lecture impossible (HTTP ${r.status}).`); return; }
         setArticles(d.articles || []);
+        setSuivis(d.suivis || []);
       } catch {
         if (!annule) setErreur("Erreur réseau : liste non chargée.");
       }
@@ -86,6 +90,7 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok || d.ok === false) { setStatut("Erreur : " + (d.error || `HTTP ${r.status}`)); return false; }
       setArticles(d.articles);
+      if (d.suivis) setSuivis(d.suivis);
       setStatut(message);
       return true;
     } catch {
@@ -199,6 +204,13 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
       <div className="toolbar stk-toolbar">
         <h1>Gestion des stocks</h1>
         <div className="field">
+          <label>Vue</label>
+          <select value={vue} onChange={e => { setVue(e.target.value); setForm(null); }}>
+            <option value="commandes">À commander</option>
+            <option value="conso">Consommation</option>
+          </select>
+        </div>
+        <div className="field">
           <label>Résidence</label>
           <select value={filtre} onChange={e => setFiltre(e.target.value)}>
             <option value="toutes">Toutes</option>
@@ -211,7 +223,7 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
         </div>
         {admin ? (
           <>
-            <button className="primary" onClick={ouvrirAjout} disabled={busy}>+ Ajouter un article</button>
+            {vue === "commandes" && <button className="primary" onClick={ouvrirAjout} disabled={busy}>+ Ajouter un article</button>}
             {echeance && <span className="stk-admin">Mode admin jusqu'à {heure(echeance)}</span>}
           </>
         ) : (
@@ -259,7 +271,11 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
         {erreur && <div className="recap"><div className="gate-err">{erreur}</div></div>}
         {!erreur && !articles && <div className="recap"><div className="empty-state">Chargement…</div></div>}
 
-        {articles && residencesAffichees.map(r => {
+        {articles && vue === "conso" && (
+          <StocksConso suivis={suivis} admin={admin} busy={busy} envoyer={envoyer} residences={residencesAffichees} />
+        )}
+
+        {articles && vue === "commandes" && residencesAffichees.map(r => {
           const { enCours, anciens } = parResidence[r];
           const nb = s => enCours.filter(a => a.statut === s).length;
           return (

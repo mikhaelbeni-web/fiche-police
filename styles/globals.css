@@ -2463,3 +2463,16 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
   .stk-tbl.tbl-cards td.stk-actions button.ghost:not(.danger) { min-width: 120px; font-size: 15px; border: 1px solid var(--field-border); min-height: var(--tap); }
   .stk-tbl.tbl-cards td.stk-actions button.danger { min-width: var(--tap); min-height: var(--tap); }
 }
+.stk-conso { border-top: 1px solid var(--border); padding: 14px 0 6px; }
+.stk-conso:first-of-type { border-top: none; }
+.stk-conso-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.stk-conso-head b { font-size: 16px; }
+.stk-conso-actions { display: flex; gap: 6px; align-items: center; }
+.stk-prev { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; background: var(--ok-bg); border: 1px solid var(--ok-line); border-radius: 6px; padding: 8px 12px; margin: 6px 0 10px; }
+.stk-prev.stk-prev-alerte { background: var(--warn-bg); border-color: var(--warn-line); }
+.stk-point-form { margin: 6px 0 10px; }
+.stk-conso-ajout { width: 100%; max-width: 1200px; display: flex; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .stk-conso-actions { width: 100%; }
+  .stk-conso-actions button { min-height: var(--tap); }
+}
