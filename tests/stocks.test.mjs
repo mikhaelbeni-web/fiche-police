@@ -163,6 +163,14 @@ test("ancien format (suivis + points) repris en comptages et réceptions", () =>
   const e = conso.normaliserStock({ suivis: [{ id: "c-bel-cafe", residence: "Belleville", nom: "Capsule café", dose: 1,
     points: [{ id: "p1", date: "2026-12-05", stock: 40, commande: 200 }] }] }, ["Belleville", "Lantiez", "Villiers"]);
   assert.deepEqual(e.comptages.map(c => [c.date, c.quantites]), [["2026-12-05", { "c-bel-cafe": 40 }]]);
+  // Les autres articles proposés au départ ne disparaissent pas (bug du 05/12 : 3 articles seulement).
+  assert.equal(e.produits.length, conso.PRODUITS_DEPART.length);
+  assert.ok(e.produits.some(p => p.id === "p-bel-pq"));
+  const sansPoint = conso.normaliserStock({ suivis: [{ id: "c-bel-cafe", nom: "Capsule café", dose: 1, points: [] }, { id: "c-bel-sucre", nom: "Sucrette" }, { id: "c-bel-the", nom: "Thé" }] }, ["Belleville", "Lantiez", "Villiers"]);
+  assert.equal(sansPoint.produits.length, 13);
+  const trois = conso.PRODUITS_DEPART.slice(0, 3);
+  assert.equal(conso.normaliserStock({ produits: trois }, ["Belleville", "Lantiez", "Villiers"]).produits.length, 13, "écrit avant la v2 : complété");
+  assert.equal(conso.normaliserStock({ produits: trois, v: 2 }, ["Belleville", "Lantiez", "Villiers"]).produits.length, 3, "v2 : choix de l'admin respecté");
   assert.deepEqual(e.receptions.map(r => [r.date, r.quantite]), [["2026-12-05", 200]]);
 });
 
