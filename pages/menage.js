@@ -46,7 +46,7 @@ function Menage() {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) return;
       const { db } = await import("../lib/firebase");
-      const { collection, getDocs, query, orderBy } = await import("firebase/firestore");
+      const { collection, getDocs, query, orderBy } = await import("../lib/firestoreTrace");
       const snap = await getDocs(query(collection(db, "extra_menages"), orderBy("date", "desc")));
       setExtraMenages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       const snapH = await getDocs(query(collection(db, "menages_masques"), orderBy("date", "desc")));
@@ -82,7 +82,7 @@ function Menage() {
     try {
       const { isFirebaseConfigured, db } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) return;
-      const { collection, getDocs, query, where } = await import("firebase/firestore");
+      const { collection, getDocs, query, where } = await import("../lib/firestoreTrace");
       const snap = await getDocs(query(collection(db, HEURES_COLLECTION), where("date", ">=", f), where("date", "<=", t)));
       const byId = {};
       snap.forEach(d => { byId[d.id] = d.data(); });

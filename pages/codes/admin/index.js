@@ -14,6 +14,7 @@ import Croisement from "../../../components/admin/Croisement";
 import Webhook from "../../../components/admin/Webhook";
 import Nuki from "../../../components/admin/Nuki";
 import Utilisateurs from "../../../components/admin/Utilisateurs";
+import Journal from "../../../components/admin/Journal";
 import { useAdminExpiry, ADMIN_EXPIRED_URL } from "../../../components/admin/useAdminExpiry";
 import { adminPageProps } from "../../../lib/adminAuth";
 
@@ -87,7 +88,7 @@ export default function EspaceAdmin({ adminExpiresAt, serverNowMs }) {
   const [hist, setHist] = useState(null);
   const [histErr, setHistErr] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [tab, setTab] = useState(() => (router.query && router.query.onglet === "utilisateurs" ? "utilisateurs" : "surveillance"));
+  const [tab, setTab] = useState(() => (router.query && ["utilisateurs", "journal"].includes(router.query.onglet) ? router.query.onglet : "surveillance"));
 
   async function logout() {
     setBusy("logout");
@@ -147,7 +148,7 @@ export default function EspaceAdmin({ adminExpiresAt, serverNowMs }) {
             </div>
           </div>
           <nav className="adm-tabs" role="tablist" aria-label="Espace admin">
-            {[["surveillance", "Surveillance", "Visites dans les appartements vides"], ["utilisateurs", "Utilisateurs", "Qui travaille à l'hôtel, un code par personne"], ["nuki", "Serrures Nuki", "Codes clavier de Villiers et Lantiez"], ["reglages", "Réglages", "Horaires, types d'action, serrures, personnel"], ["technique", "Technique", "Webhook et test de connexion"]].map(([k, l, d]) => (
+            {[["surveillance", "Surveillance", "Visites dans les appartements vides"], ["utilisateurs", "Utilisateurs", "Qui travaille à l'hôtel, un code par personne"], ["journal", "Journal", "Qui a fait quoi, jour par jour"], ["nuki", "Serrures Nuki", "Codes clavier de Villiers et Lantiez"], ["reglages", "Réglages", "Horaires, types d'action, serrures, personnel"], ["technique", "Technique", "Webhook et test de connexion"]].map(([k, l, d]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
                 <b>{l}</b><span>{d}</span>
               </button>
@@ -156,6 +157,7 @@ export default function EspaceAdmin({ adminExpiresAt, serverNowMs }) {
 
           {tab === "surveillance" && <Croisement onReglages={() => setTab("reglages")} />}
           {tab === "utilisateurs" && <Utilisateurs />}
+          {tab === "journal" && <Journal />}
           {tab === "nuki" && <Nuki />}
           {tab === "reglages" && <Reglages />}
           {tab === "technique" && <>

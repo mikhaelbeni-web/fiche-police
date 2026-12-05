@@ -2202,7 +2202,7 @@ body {
 
 /* ===== Espace admin, refonte 13/11 (ordinateur d'abord ; téléphone : simple repli) ===== */
 .admin-page .recap { font-size: 15px; }
-.adm-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 16px 0 18px; }
+.adm-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 16px 0 18px; }
 .adm-tabs button { text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 64px; }
 .adm-tabs button b { font-size: 16px; color: var(--ink); }
 .adm-tabs button span { font-size: 13px; color: var(--muted); }
@@ -2523,3 +2523,22 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
 .usr-donne { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 12px 0; padding: 12px 16px; border-radius: 10px; background: var(--ok-bg); color: var(--ink); font-size: 14px; }
 .usr-donne-code { font-size: 24px; font-weight: 700; letter-spacing: 4px; font-variant-numeric: tabular-nums; color: var(--ok); }
 .usr-donne span:not(.usr-donne-code) { flex: 1 1 280px; color: var(--muted); font-size: 13px; }
+
+/* Espace admin > Journal (qui a fait quoi) */
+.jr-barre, .jr-filtres { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0; }
+.jr-jour { font-weight: 600; text-transform: capitalize; }
+.jr-filtres select, .jr-filtres input[type="search"] { min-height: 38px; }
+.jr-filtres input[type="search"] { flex: 1 1 260px; }
+.jr-alerte { margin: 12px 0; padding: 12px 16px; border-radius: 10px; background: var(--bad-bg); color: var(--bad); font-size: 14px; }
+.jr-tbl td { font-size: 13px; vertical-align: top; }
+.jr-tbl .jr-heure { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.jr-tbl tr.jr-suppression td { background: #fdf3f3; }
+.jr-tbl tr.jr-echec-connexion td { background: #fff7e6; }
+.jr-tbl tr.jr-connexion td, .jr-tbl tr.jr-deconnexion td, .jr-tbl tr.jr-connexion-admin td { background: #f6f8fb; }
+.jr-admin { margin-left: 6px; font-size: 11px; }
+.jr-doc { word-break: break-all; }
+.jr-chg { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.jr-chg .jr-champ { color: var(--muted); }
+.jr-chg del { color: var(--bad); text-decoration: line-through; word-break: break-word; }
+.jr-chg ins { color: var(--ok); text-decoration: none; font-weight: 600; word-break: break-word; }
+.jr-chg .linklike { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; }

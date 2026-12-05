@@ -20,7 +20,7 @@ async function anciensPrenoms() {
   try {
     const { isFirebaseConfigured, db } = await import("../../lib/firebase");
     if (!isFirebaseConfigured()) return [];
-    const { collection, getDocs } = await import("firebase/firestore");
+    const { collection, getDocs } = await import("../../lib/firestoreTrace");
     const snap = await getDocs(collection(db, "staff_members"));
     return snap.docs.map(d => d.id).sort((a, b) => a.localeCompare(b, "fr"));
   } catch { return []; }

@@ -19,7 +19,7 @@ export default function NotesWidget() {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) { setReady(true); return; }
       const { db } = await import("../lib/firebase");
-      const { doc, getDoc, setDoc, onSnapshot } = await import("firebase/firestore");
+      const { doc, getDoc, setDoc, onSnapshot } = await import("../lib/firestoreTrace");
       const api = { db, doc, getDoc, setDoc };
       setFs(api);
       const ref = api.doc(api.db, "shared_notes", "main");

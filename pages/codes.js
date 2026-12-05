@@ -43,7 +43,7 @@ function Codes({ isAdmin }) {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) { setConfigured(false); setReady(true); return; }
       const { db } = await import("../lib/firebase");
-      const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy } = await import("firebase/firestore");
+      const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy } = await import("../lib/firestoreTrace");
       const api = { db, collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy };
       setFs(api);
       await loadAll(api);

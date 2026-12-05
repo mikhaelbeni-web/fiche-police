@@ -67,7 +67,7 @@ function Linge() {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) { setFbConfigured(false); return; }
       const { db } = await import("../lib/firebase");
-      const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy } = await import("firebase/firestore");
+      const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy } = await import("../lib/firestoreTrace");
       const api = { db, collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy };
       setFs(api);
       await loadExtras(api);

@@ -13,6 +13,7 @@
 import crypto from "crypto";
 import { makeSessionToken, accessCode, ACCESS_COOKIE, ACCESS_TTL_SECONDS } from "../../lib/hostaway";
 import { lireUtilisateurs, trouverParCode, nomsEnPoste, identiteSession } from "../../lib/utilisateursStore";
+import { journaliser } from "../../lib/journalStore";
 
 const effacer = `${ACCESS_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 
@@ -53,6 +54,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === "DELETE") {
+    await journaliser(req, { type: "deconnexion", collection: "session", docId: "" });
     res.setHeader("Set-Cookie", effacer);
     return res.status(200).json({ authenticated: false });
   }
@@ -74,11 +76,14 @@ export default async function handler(req, res) {
 
     if (!utilisateur && !partage) {
       echec(req);
+      // Jamais le code tapé : seulement le fait qu'un code a été refusé.
+      await journaliser(req, { type: "echec-connexion", collection: "session", docId: "", qui: "Code refusé" }, { nom: "" });
       return res.status(401).json({ authenticated: false, error: "Code incorrect." });
     }
     essais.delete(ip(req));
 
     const { token, exp } = makeSessionToken(Date.now(), utilisateur ? utilisateur.id : "");
+    await journaliser(req, { type: "connexion", collection: "session", docId: "", uid: utilisateur ? utilisateur.id : null }, { nom: utilisateur ? utilisateur.nom : "" });
     // Cookie 5 h, HttpOnly (invisible au JS), Secure, SameSite Lax
     res.setHeader("Set-Cookie",
       `${ACCESS_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${ACCESS_TTL_SECONDS}; HttpOnly; Secure; SameSite=Lax`

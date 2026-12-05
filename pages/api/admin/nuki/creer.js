@@ -2,6 +2,7 @@
 // Crée le même code clavier sur plusieurs serrures, une par une, avec un résultat par serrure.
 import { requireAdminApi } from "../../../../lib/adminAuth";
 import { validerCreation, creerCodes, isNukiConfigured } from "../../../../lib/nuki";
+import { journaliser } from "../../../../lib/journalStore";
 
 export const config = { maxDuration: 60 };
 
@@ -15,5 +16,10 @@ export default async function handler(req, res) {
   const err = validerCreation(demande);
   if (err) return res.status(400).json({ ok: false, etape: "contrôle", error: err });
   const resultats = await creerCodes(demande);
+  await journaliser(req, { type: "ajout", collection: "nuki", docId: demande.nom, page: "/codes/admin", changements: [
+    { champ: "nom du code", avant: "", apres: demande.nom },
+    { champ: "serrures", avant: "", apres: String((demande.smartlockIds || []).length) },
+    { champ: "période", avant: "", apres: [demande.debut, demande.fin].filter(Boolean).join(" → ") || "permanent" },
+  ] });
   return res.status(200).json({ ok: true, resultats });
 }

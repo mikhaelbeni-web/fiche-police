@@ -46,7 +46,7 @@ export default function IncendieAcces({ children }) {
     (async () => {
       const { isFirebaseConfigured, db } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) { setEtat("hors_firebase"); return; }
-      const f = await import("firebase/firestore");
+      const f = await import("../lib/firestoreTrace");
       setFs({ db, ...f });
       const snap = await f.getDoc(f.doc(db, ...CONFIG));
       if (!snap.exists() || !snap.data().hash) { setEtat("creation"); return; }

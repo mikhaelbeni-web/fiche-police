@@ -57,7 +57,7 @@ function Suivi({ rafraichir }) {
       try {
         const { isFirebaseConfigured, db } = await import("../lib/firebase");
         if (!isFirebaseConfigured()) return;
-        const { collection, doc, getDocs, setDoc, query, orderBy } = await import("firebase/firestore");
+        const { collection, doc, getDocs, setDoc, query, orderBy } = await import("../lib/firestoreTrace");
         const a = { db, collection, doc, getDocs, setDoc, query, orderBy };
         setApi(a);
         setStaff(await listStaff(a));

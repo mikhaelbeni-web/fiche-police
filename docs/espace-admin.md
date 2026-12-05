@@ -174,3 +174,27 @@ route `/api/admin/utilisateurs`, règles `lib/utilisateurs.js`).
   `staff_members`.
 - Frein aux essais : 10 codes faux depuis la même adresse bloquent 10 minutes
   (mémoire de l'instance serveur).
+
+## Journal « qui a fait quoi »
+
+Onglet **Journal** de l'Espace admin (`components/admin/Journal.js`, route
+`/api/admin/journal?jour=AAAA-MM-JJ`).
+
+- Toutes les écritures Firestore des pages passent par `lib/firestoreTrace.js`
+  (mêmes fonctions que `firebase/firestore`) : chaque ajout, modification ou suppression
+  envoie à `/api/journal` la donnée touchée et les champs changés (avant → après).
+  Un test refuse tout import direct de `firebase/firestore` hors de ce fichier.
+- L'auteur est ajouté par le **serveur** d'après la session (code personnel) ; avec
+  l'ancien code commun : « Code commun », et le prénom choisi dans la page est noté à part
+  (déclaration non vérifiée).
+- Notés aussi côté serveur : connexions, codes refusés (jamais le code tapé),
+  « Changer de personne », connexion admin, no show, stocks, utilisateurs (jamais le
+  code), Nuki, réglages igloohome.
+- Stockage : `journal_activite` (une entrée par document, contenu chiffré) et
+  `journal_compteurs/<jour>` (compteur incrémenté par Firestore). Chaque entrée porte son
+  numéro et une signature HMAC : numéro manquant = entrée supprimée, signature fausse =
+  entrée modifiée ; l'onglet les signale.
+- Limites tant que Firestore reste ouvert au navigateur : quelqu'un d'un peu technique
+  peut encore écrire directement dans la base sans passer par le logiciel (et donc sans
+  journal), ou supprimer des entrées (repérées, mais perdues). Les fichiers envoyés vers
+  Storage (Sécurité incendie) ne sont pas journalisés.
