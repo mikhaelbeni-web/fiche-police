@@ -1,7 +1,8 @@
 // pages/no-show.js
 // Onglet « No show » : le lendemain, vérifier que chaque client arrivé la veille a bien
 // activé le code de sa réservation sur la serrure (Nuki à Villiers, Lantiez et Deep 02 ;
-// igloohome dans le reste de Belleville). Lecture seule : voir pages/api/no-show.js.
+// igloohome dans le reste de Belleville), ou un code créé à la main pour lui (nom proche,
+// autre code sur la porte : à vérifier). Lecture seule : voir pages/api/no-show.js.
 // Le code donné au client n'est affiché que lorsqu'il n'a pas été activé (vérification d'une erreur de code).
 import { useState, useEffect, useCallback } from "react";
 import Head from "next/head";
@@ -11,7 +12,7 @@ import { getCurrentStaff, setCurrentStaff, listStaff, ensureStaff } from "../lib
 const KEY_KEY = "hostaway_api_key";
 const ACCOUNT_KEY = "hostaway_account";
 
-const PILL = { ok: "ok", alerte: "bad", introuvable: "bad", tentative: "bad", "a-verifier": "warn", "sans-code": "warn", erreur: "warn" };
+const PILL = { ok: "ok", "nom-proche": "warn", "autre-code": "warn", alerte: "bad", introuvable: "bad", tentative: "bad", "a-verifier": "warn", "sans-code": "warn", erreur: "warn" };
 const ALERTES = new Set(["alerte", "introuvable", "tentative"]);
 
 function parisDay(offset = 0) {
@@ -215,7 +216,7 @@ function NoShow() {
           <div className="recap-head">
             <div>
               <div className="recap-title">{date ? `Clients arrivés le ${fmtFr(date)}` : "No show"}</div>
-              <div className="recap-sub">Le code de la réservation (Hostaway) a-t-il été utilisé sur la serrure depuis le jour d&apos;arrivée ? Nuki : Villiers, Lantiez, Deep 02 · igloohome : reste de Belleville. Vérifié automatiquement chaque matin vers 9h (arrivées de la veille). Lecture seule ; le code n’est affiché que s’il n’a pas été activé.</div>
+              <div className="recap-sub">Le code de la réservation (Hostaway) a-t-il été utilisé sur la serrure pendant le séjour ? Sinon, on cherche un code créé à la main : nom proche du client (Nuki) ou autre code temporaire sur la porte de l&apos;appartement (Nuki et igloohome, dont l&apos;historique ne donne pas les noms). Nuki : Villiers, Lantiez, Deep 02 · igloohome : reste de Belleville. Vérifié automatiquement chaque matin vers 9h (arrivées de la veille). Lecture seule ; le code n’est affiché que s’il n’a pas été activé.</div>
               {data?.journeeEnCours && <div className="recap-sub ns-encours">Journée en cours : des clients peuvent encore arriver ce soir.</div>}
             </div>
             {data && (
