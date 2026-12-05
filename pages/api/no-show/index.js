@@ -1,6 +1,7 @@
 // pages/api/no-show/index.js
 // Onglet « No show » : pour chaque client arrivé le jour demandé (la veille par défaut),
-// le code de la réservation a-t-il été activé sur la serrure ? Voir lib/noShow.js.
+// le code de la réservation a-t-il été activé sur la serrure ? Sinon, un code créé à la main
+// (nom proche du client, ou autre code temporaire sur la porte) ? Voir lib/noShow.js.
 // Par défaut, renvoie le résultat enregistré par la vérification automatique du matin
 // (sync.js) ; « refresh=1 » relit tout maintenant.
 //
@@ -28,8 +29,11 @@ async function preparerNuki() {
     return {
       serrures: Array.isArray(serrures) ? serrures : [],
       auths: Array.isArray(auths) ? auths : [],
-      lireJournal: async (smartlockId, authId, fromIso) => {
-        const q = `authId=${encodeURIComponent(authId)}&fromDate=${encodeURIComponent(fromIso)}&limit=50`;
+      // authId null : tout le journal de la serrure (porte de l'appartement) pendant le séjour.
+      lireJournal: async (smartlockId, authId, fromIso, toIso) => {
+        const q = new URLSearchParams({ fromDate: fromIso, limit: "50" });
+        if (authId) q.set("authId", authId);
+        if (toIso) q.set("toDate", toIso);
         const list = await nukiFetch("GET", `/smartlock/${smartlockId}/log?${q}`);
         return Array.isArray(list) ? list : [];
       },
