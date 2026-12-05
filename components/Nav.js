@@ -22,6 +22,7 @@ const ALL_ITEMS = [
   { href: "/menage", label: "Ménages" },
   { href: "/checklist", label: "Check-list" },
   { href: "/commande-linge", label: "Commande linge" },
+  { href: "/stocks", label: "Gestion des stocks" },
   { href: "/linge", label: "Linge Belleville" },
   { href: "/transition", label: "Rapport transition" },
   { href: "/couts", label: "Coûts ménage" },
