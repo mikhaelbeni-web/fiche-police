@@ -99,10 +99,13 @@ test("vérification complète : statuts et aucune valeur de code dans le résult
   assert.equal(par["4"].statut, "tentative");
   assert.equal(par["8"].statut, "sans-code");
   assert.equal(par["9"].statut, "a-verifier", "serrure hors ligne : on ne conclut pas");
-  // Aucune valeur de code dans la réponse.
-  const s = brut(out);
-  for (const c of ["345678", "456789", "4821", "7777", "567891", "999999"]) assert.ok(!s.includes(c), `fuite du code ${c}`);
+  // Code activé : aucune valeur de code. Non activé : seulement le code donné au client.
+  const okRows = brut(out.filter(r => r.statut === "ok"));
+  for (const c of ["345678", "4821"]) assert.ok(!okRows.includes(c), `fuite du code ${c}`);
   assert.ok(out.every(r => !("code" in r)));
+  assert.equal(par["2"].codeDonne, "456789");
+  assert.equal(par["1"].codeDonne, undefined);
+  assert.ok(!brut(out).includes("999999"), "jamais le PIN d'un autre événement");
 });
 
 test("Nuki : code absent des serrures, code partagé", async () => {
@@ -163,4 +166,31 @@ test("tâche automatique : 404 sans le bon secret Vercel", async () => {
   r = res(); await sync(avec("Bearer secret-cron-de-test"), r);
   assert.equal(r.statusCode, 500, "variables Hostaway absentes : erreur claire, aucun appel");
   delete process.env.CRON_SECRET;
+});
+
+test("suivi : décisions du réceptionniste et lignes à traiter", () => {
+  const parDate = { "2026-12-04": { resultats: [
+    { reservationId: "1", appartementId: "446874", statut: "ok", unitNumber: "V3" },
+    { reservationId: "2", appartementId: "372378", statut: "alerte", unitNumber: "A3" },
+    { reservationId: "8", appartementId: "372407", statut: "sans-code", unitNumber: "A4" },
+  ] } };
+  let l = ns.lignesASuivre(parDate, {});
+  assert.deepEqual(l.map(x => x.reservationId), ["2", "8"]);
+  const cle = l[0].cle;
+  assert.equal(cle, "2026-12-04:2:372378");
+  assert.throws(() => ns.appliquerDecisionNS({}, { cle, statut: "present", par: "" }), /prénom/);
+  assert.throws(() => ns.appliquerDecisionNS({}, { cle: "x:y", statut: "present", par: "Thomas" }), /inconnue/);
+  assert.throws(() => ns.appliquerDecisionNS({}, { cle, statut: "autre", par: "Thomas" }), /inconnue/);
+  let s = ns.appliquerDecisionNS({}, { cle, statut: "present", note: "code inversé", par: "Thomas" }, "2026-12-05T09:00:00.000Z");
+  l = ns.lignesASuivre(parDate, s.decisions);
+  assert.equal(l[0].reservationId, "8", "les lignes non traitées d'abord");
+  assert.equal(l[1].decision.par, "Thomas");
+  s = ns.appliquerDecisionNS(s, { cle, statut: "" });
+  assert.deepEqual(s.decisions, {});
+});
+
+test("route suivi : session exigée", async () => {
+  const { default: h } = await import("../pages/api/no-show/suivi.js");
+  const r = res(); await h(req(), r);
+  assert.equal(r.statusCode, 401);
 });
