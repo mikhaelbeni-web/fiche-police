@@ -6,6 +6,7 @@ import Head from "next/head";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { adminLoginPageProps } from "../../../lib/adminAuth";
+import { retourAdmin } from "../../../lib/adminRetour";
 
 export function getServerSideProps(ctx) {
   return adminLoginPageProps(ctx);
@@ -29,7 +30,7 @@ export default function ConnexionAdmin() {
         body: JSON.stringify({ password }),
       });
       const d = await r.json().catch(() => ({}));
-      if (r.ok) { router.replace("/codes/admin"); return; }
+      if (r.ok) { router.replace(retourAdmin(router.query.retour)); return; }
       // Session du code d'accès terminée : recharger fait réapparaître le verrou (Gate),
       // qui redemande le code puis ramène sur cette page.
       if (d.acces) { window.location.reload(); return; }
