@@ -2503,6 +2503,9 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
 .ns-tbl .ns-decision { min-width: 150px; }
 .ns-tbl .ns-btns .ns-btn { white-space: nowrap; }
 .ns-code-manquant { font-weight: 400; font-size: 12px; letter-spacing: 0; color: var(--muted); white-space: normal; }
+.stk-barre .stk-btn { background: #fff; border: 1px solid var(--field-border); color: var(--accent); font-weight: 600; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+.stk-barre .stk-btn:hover:not(:disabled) { background: var(--info-bg); }
+.stk-lien-admin { align-self: center; font-size: 13px; color: var(--accent); }
 
 /* Espace admin > Utilisateurs (un code par personne) */
 .usr .rg-card h3 .usr-compte { font-size: 13px; font-weight: 400; color: var(--muted); }
