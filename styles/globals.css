@@ -2482,3 +2482,14 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
 .ns-tbl .ns-detail { font-size: 12.5px; line-height: 1.4; max-width: 560px; }
 .ns-tbl tr.ns-alerte td { background: var(--bad-bg); }
 .ns-encours { color: var(--warn); font-weight: 600; }
+.ns-suivi { margin-bottom: 18px; }
+.ns-filtre-clair { color: var(--muted); margin: 8px 0; }
+.ns-err { color: var(--bad); font-size: 13px; margin: 6px 0; }
+.ns-code { font-weight: 700; font-size: 15px; letter-spacing: 1px; white-space: nowrap; }
+.ns-note { width: 100%; min-width: 160px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; font-size: 13px; }
+.ns-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.ns-btn { padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border); font-size: 12.5px; font-weight: 600; cursor: pointer; background: #fff; }
+.ns-btn.bad { color: var(--bad); border-color: var(--bad-line); }
+.ns-btn.ok { color: var(--ok); border-color: var(--ok-line); }
+.ns-btn:disabled { opacity: .5; cursor: wait; }
+.ns-btn-lien { background: none; border: none; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; padding: 2px 0; }

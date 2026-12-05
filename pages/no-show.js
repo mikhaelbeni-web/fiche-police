@@ -2,9 +2,11 @@
 // Onglet « No show » : le lendemain, vérifier que chaque client arrivé la veille a bien
 // activé le code de sa réservation sur la serrure (Nuki à Villiers, Lantiez et Deep 02 ;
 // igloohome dans le reste de Belleville). Lecture seule : voir pages/api/no-show.js.
-// Aucun code n'est affiché sur cette page.
+// Le code donné au client n'est affiché que lorsqu'il n'a pas été activé (vérification d'une erreur de code).
 import { useState, useEffect, useCallback } from "react";
 import Head from "next/head";
+import StaffBar from "../components/StaffBar";
+import { getCurrentStaff, setCurrentStaff, listStaff, ensureStaff } from "../lib/staff";
 
 const KEY_KEY = "hostaway_api_key";
 const ACCOUNT_KEY = "hostaway_account";
@@ -23,6 +25,120 @@ function fmtFr(d) {
 function fmtHeure(iso) {
   const x = new Date(iso);
   return isNaN(x) ? "" : x.toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(":", "h");
+}
+
+const DECISIONS = { "no-show": "No show confirmé", present: "Client présent" };
+
+// Liste « À traiter » : tous les codes non activés des 14 derniers jours. Le réceptionniste en
+// poste tranche chaque ligne : vrai no show, ou client présent (erreur de code, autre accès).
+function Suivi({ rafraichir }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [moi, setMoi] = useState("");
+  const [staff, setStaff] = useState([]);
+  const [api, setApi] = useState(null);
+  const [notes, setNotes] = useState({});
+  const [envoi, setEnvoi] = useState("");
+  const [voirTraitees, setVoirTraitees] = useState(false);
+
+  const charger = useCallback(async () => {
+    try {
+      const r = await fetch("/api/no-show/suivi?jours=14");
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      setData(j); setErr("");
+    } catch (e) { setErr(e.message); }
+  }, []);
+
+  useEffect(() => { charger(); }, [charger, rafraichir]);
+  useEffect(() => {
+    setMoi(getCurrentStaff());
+    (async () => {
+      try {
+        const { isFirebaseConfigured, db } = await import("../lib/firebase");
+        if (!isFirebaseConfigured()) return;
+        const { collection, doc, getDocs, setDoc, query, orderBy } = await import("firebase/firestore");
+        const a = { db, collection, doc, getDocs, setDoc, query, orderBy };
+        setApi(a);
+        setStaff(await listStaff(a));
+      } catch { /* liste des prénoms indisponible */ }
+    })();
+  }, []);
+
+  async function choisir(nom) { setMoi(nom || ""); setCurrentStaff(nom || ""); }
+  async function ajouter(nom) {
+    if (api) { try { await ensureStaff(api, nom); setStaff(await listStaff(api)); } catch { /* ignore */ } }
+    choisir(nom);
+  }
+
+  async function decider(l, statut) {
+    if (!moi) { setErr("Choisis d'abord ton prénom."); return; }
+    setEnvoi(l.cle);
+    try {
+      const r = await fetch("/api/no-show/suivi", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cle: l.cle, statut, note: notes[l.cle] ?? l.decision?.note ?? "", par: moi }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      await charger();
+    } catch (e) { setErr(e.message); } finally { setEnvoi(""); }
+  }
+
+  const lignes = (data?.lignes || []).filter(l => voirTraitees || !l.decision);
+  return (
+    <div className="recap ns-suivi">
+      <div className="recap-head">
+        <div>
+          <div className="recap-title">À traiter : codes non activés</div>
+          <div className="recap-sub">14 derniers jours. Pour chaque client, appelle ou vérifie sur place, puis indique si c&apos;est un vrai no show ou si le client est bien dans son appartement (erreur de code, autre accès).</div>
+        </div>
+        <div className="recap-total">
+          <div className="n" style={{ color: data?.aTraiter ? "var(--bad)" : "var(--ok)" }}>{data ? data.aTraiter : "…"}</div>
+          <div className="l">à traiter</div>
+        </div>
+      </div>
+      <StaffBar current={moi} list={staff} onPick={choisir} onAdd={ajouter} compact />
+      <label className="ns-filtre ns-filtre-clair"><input type="checkbox" checked={voirTraitees} onChange={e => setVoirTraitees(e.target.checked)} /> Afficher aussi les lignes déjà traitées</label>
+      {err && <div className="ns-err">Erreur : {err}</div>}
+      {data && lignes.length === 0 && <div className="empty-state">Rien à traiter.</div>}
+      {lignes.length > 0 && (
+        <div className="tbl-wrap"><table className="tbl tbl-cards ns-tbl">
+          <thead><tr><th>Arrivée</th><th>N°</th><th>Client</th><th>OTA</th><th>Code donné</th><th>Résultat</th><th>Note</th><th>Décision</th></tr></thead>
+          <tbody>
+            {lignes.map(l => (
+              <tr key={l.cle} className={l.decision ? "" : "ns-alerte"}>
+                <td data-label="Arrivée">{fmtCourt(l.date)}</td>
+                <td className="apt" data-label="N°">{l.appartement}<div className="card-meta">{l.residence}</div></td>
+                <td data-label="Client">{l.client}</td>
+                <td data-label="OTA">{l.ota}</td>
+                <td data-label="Code donné" className="ns-code">{l.codeDonne || "—"}<div className="card-meta">{l.systeme}{l.serrure ? ` · ${l.serrure}` : ""}</div></td>
+                <td data-label="Résultat"><span className={`pill ${PILL[l.statut] || "info"}`}>{l.libelle}</span><div className="card-meta">{l.detail}</div></td>
+                <td data-label="Note"><input className="ns-note" placeholder="ex. client joint, code 2 inversé" value={notes[l.cle] ?? l.decision?.note ?? ""} onChange={e => setNotes({ ...notes, [l.cle]: e.target.value })} /></td>
+                <td data-label="Décision" className="ns-decision">
+                  {l.decision ? (
+                    <div>
+                      <span className={`pill ${l.decision.statut === "no-show" ? "bad" : "ok"}`}>{DECISIONS[l.decision.statut]}</span>
+                      <div className="card-meta">{l.decision.par} · {fmtHeure(l.decision.le)}</div>
+                      <button className="ns-btn-lien" disabled={envoi === l.cle} onClick={() => decider(l, "")}>Annuler</button>
+                    </div>
+                  ) : (
+                    <div className="ns-btns">
+                      <button className="ns-btn bad" disabled={envoi === l.cle} onClick={() => decider(l, "no-show")}>No show</button>
+                      <button className="ns-btn ok" disabled={envoi === l.cle} onClick={() => decider(l, "present")}>Client présent</button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+    </div>
+  );
+}
+
+function fmtCourt(d) {
+  const x = new Date(d + "T12:00:00");
+  return isNaN(x) ? d : x.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" });
 }
 
 function NoShow() {
@@ -89,11 +205,12 @@ function NoShow() {
       </div>
 
       <div className="menage-page ns-page">
+        <Suivi rafraichir={data?.verifieLe} />
         <div className="recap">
           <div className="recap-head">
             <div>
               <div className="recap-title">{date ? `Clients arrivés le ${fmtFr(date)}` : "No show"}</div>
-              <div className="recap-sub">Le code de la réservation (Hostaway) a-t-il été utilisé sur la serrure depuis le jour d&apos;arrivée ? Nuki : Villiers, Lantiez, Deep 02 · igloohome : reste de Belleville. Vérifié automatiquement chaque matin vers 9h (arrivées de la veille). Lecture seule, aucun code affiché.</div>
+              <div className="recap-sub">Le code de la réservation (Hostaway) a-t-il été utilisé sur la serrure depuis le jour d&apos;arrivée ? Nuki : Villiers, Lantiez, Deep 02 · igloohome : reste de Belleville. Vérifié automatiquement chaque matin vers 9h (arrivées de la veille). Lecture seule ; le code n’est affiché que s’il n’a pas été activé.</div>
               {data?.journeeEnCours && <div className="recap-sub ns-encours">Journée en cours : des clients peuvent encore arriver ce soir.</div>}
             </div>
             {data && (
