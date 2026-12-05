@@ -1,21 +1,27 @@
 // pages/api/stocks.js
-// Lecture de la liste « Gestion des stocks » : tout le personnel (code d'accès).
-// L'écriture est dans /api/admin/stocks (admin seulement).
+// Onglet Gestion des stocks.
+//   GET  : lecture, tout le personnel (code d'accès).
+//   POST : saisie de l'état des stocks (comptage) ou d'une livraison (réception),
+//          tout le personnel. Date imposée = aujourd'hui (sauf admin).
+// Le reste (articles, commandes, suppressions) passe par /api/admin/stocks.
 import { verifySession } from "../../lib/hostaway";
 import { isAdminRequest } from "../../lib/adminAuth";
-import { lireStocks } from "../../lib/stocksStore";
+import { lireStocks, modifierStocks } from "../../lib/stocksStore";
 
 export default async function handler(req, res) {
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
+  if (req.method !== "GET" && req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
     return res.status(405).json({ error: "Méthode non autorisée." });
   }
   if (!verifySession(req)) return res.status(401).json({ error: "Session terminée : ressaisis le code d'accès." });
   res.setHeader("Cache-Control", "no-store");
+  const admin = isAdminRequest(req);
   try {
-    const d = await lireStocks();
-    return res.status(200).json({ ...d, admin: isAdminRequest(req) });
+    if (req.method === "GET") return res.status(200).json({ ...(await lireStocks()), admin });
+    const b = req.body && typeof req.body === "object" ? req.body : {};
+    const d = await modifierStocks({ op: b.op, date: b.date, par: b.par, quantites: b.quantites, produitId: b.produitId, quantite: b.quantite }, { admin });
+    return res.status(200).json({ ok: true, ...d, admin });
   } catch (e) {
-    return res.status(e.status || 502).json({ error: e.message || "Lecture impossible." });
+    return res.status(e.status || 502).json({ ok: false, error: e.message || "Opération impossible." });
   }
 }
