@@ -1,9 +1,10 @@
 // pages/api/auth.js
-// Vérification serveur du code saisi au verrou d'entrée. Deux sortes de codes :
-//   - le code PERSONNEL d'un utilisateur en poste (Espace admin > Utilisateurs) :
-//     il ouvre la session ET dit qui est connecté (prénom renvoyé à la page) ;
-//   - l'ancien code d'accès commun (variable ACCESS_CODE), accepté tant que l'admin
-//     ne l'a pas coupé (transition), sans prénom.
+// Vérification serveur du code saisi au verrou d'entrée. Seul le code PERSONNEL d'un
+// utilisateur en poste (Espace admin > Utilisateurs) ouvre le logiciel : il ouvre la
+// session ET dit qui est connecté (prénom renvoyé à la page).
+// L'ancien code commun (variable ACCESS_CODE) est refusé dès qu'il existe un
+// utilisateur en poste. Il ne sert plus qu'en secours, si la liste des utilisateurs
+// est vide (premier démarrage, liste effacée), pour que l'admin puisse en recréer.
 // Aucun code n'est envoyé au navigateur. La route pose un cookie de session signé
 // HMAC, valable 5 h après la saisie, jamais prolongé (voir lib/hostaway.js).
 //   POST { code }  -> vérifie le code, pose le cookie si correct
@@ -44,7 +45,7 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     const id = await identiteSession(req);
     if (!id.valide) {
-      // Cookie encore signé mais plus autorisé (utilisateur supprimé, code commun coupé) : on l'efface.
+      // Cookie encore signé mais plus autorisé (utilisateur supprimé, ancien code commun) : on l'efface.
       if (id.raison) res.setHeader("Set-Cookie", effacer);
       return res.status(200).json({ authenticated: false, raison: id.raison || null, serverNowMs: Date.now() });
     }
@@ -68,11 +69,11 @@ export default async function handler(req, res) {
     const code = (body && body.code != null) ? String(body.code).trim() : "";
 
     let doc = null;
-    try { doc = await lireUtilisateurs(); } catch { /* Firestore injoignable : seul le code commun reste possible */ }
+    try { doc = await lireUtilisateurs(); } catch { /* Firestore injoignable : aucun code ne peut être vérifié */ }
 
     const utilisateur = doc && code ? trouverParCode(doc, code) : null;
-    const partageAccepte = !doc || doc.codePartage;
-    const partage = !utilisateur && partageAccepte && code && memeCode(code, accessCode());
+    const secours = Boolean(doc) && nomsEnPoste(doc).length === 0;
+    const partage = !utilisateur && secours && code && memeCode(code, accessCode());
 
     if (!utilisateur && !partage) {
       echec(req);

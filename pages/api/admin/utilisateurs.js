@@ -1,8 +1,8 @@
 // pages/api/admin/utilisateurs.js
 // Espace admin > Utilisateurs (404 pour tout non-admin, comme toutes les routes /api/admin/*).
-//   GET                 -> { utilisateurs: [{ id, nom, enPoste, aUnCode, creeLe, codeChangeLe, majLe }], codePartage }
+//   GET                 -> { utilisateurs: [{ id, nom, enPoste, aUnCode, creeLe, codeChangeLe, majLe }] }
 //   GET ?proposer=1     -> { code } : 6 chiffres libres, proposés pour un nouveau code
-//   POST { op, ... }    -> creer / modifier / supprimer / codePartage (voir lib/utilisateurs.js)
+//   POST { op, ... }    -> creer / modifier / supprimer (voir lib/utilisateurs.js)
 // Les codes ne sont jamais renvoyés : seule leur empreinte est stockée.
 import { requireAdminApi } from "../../../lib/adminAuth";
 import { lireUtilisateurs, modifierUtilisateurs, proposerCode, vueAdmin } from "../../../lib/utilisateursStore";

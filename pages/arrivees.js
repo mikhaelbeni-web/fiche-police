@@ -2,8 +2,6 @@
 import { useState, useEffect, useCallback } from "react";
 import Head from "next/head";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 
 // Synthèse écrite chaque matin par une routine Claude (lecture seule de
 // Hostaway + Gmail). Un document par réservation, doc ID = id Hostaway.
@@ -86,23 +84,13 @@ function Arrivees() {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
-  const [creds, setCreds] = useState({ account: "", key: "" });
   const [notes, setNotes] = useState({});
 
-  useEffect(() => {
-    const a = window.localStorage.getItem(ACCOUNT_KEY) || "";
-    const k = window.localStorage.getItem(KEY_KEY) || "";
-    setCreds({ account: a, key: k });
-  }, []);
-
-  const load = useCallback(async (f, t, acc, key) => {
-    if (!acc || !key) { setStatus("Identifiants Hostaway manquants — configure-les sur la page Fiches."); return; }
+  const load = useCallback(async (f, t) => {
     setLoading(true);
     setStatus("Chargement…");
     try {
-      const res = await fetch(`/api/arrivals?from=${f}&to=${t}`, {
-        headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-      });
+      const res = await fetch(`/api/arrivals?from=${f}&to=${t}`);
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Erreur");
       setData(d);
@@ -116,8 +104,8 @@ function Arrivees() {
   }, []);
 
   useEffect(() => {
-    if (creds.account && creds.key) load(from, to, creds.account, creds.key);
-  }, [from, to, creds, load]);
+    load(from, to);
+  }, [from, to, load]);
 
   const loadNotes = useCallback(async (f, t) => {
     try {
@@ -211,7 +199,7 @@ function Arrivees() {
           </select>
         </div>
 
-        <button onClick={() => { load(from, to, creds.account, creds.key); loadNotes(from, to); }} disabled={loading} title="Actualiser" aria-label="Actualiser" className="arr-refresh">↻</button>
+        <button onClick={() => { load(from, to); loadNotes(from, to); }} disabled={loading} title="Actualiser" aria-label="Actualiser" className="arr-refresh">↻</button>
         <button className="primary arr-action" onClick={downloadCSV} disabled={!shownTotal}>Télécharger CSV</button>
         <button className="arr-action" onClick={() => window.print()} disabled={!shownTotal}>Imprimer</button>
 

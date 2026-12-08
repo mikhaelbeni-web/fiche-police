@@ -7,8 +7,6 @@ import Head from "next/head";
 import { isDepartureMoved, isNoShowHidden } from "../lib/apartments";
 import FactureMenage from "../components/FactureMenage";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 
 // Date du jour en heure locale (Paris) : toISOString() donnait la date UTC,
 // donc la veille entre minuit et 1 h / 2 h, et « Ce mois-ci » commençait le 31 du mois précédent.
@@ -30,16 +28,8 @@ function Couts() {
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
-  const [creds, setCreds] = useState({ account: "", key: "" });
   const [extraMenages, setExtraMenages] = useState([]);
   const [hiddenMenages, setHiddenMenages] = useState([]);
-
-  useEffect(() => {
-    setCreds({
-      account: window.localStorage.getItem(ACCOUNT_KEY) || "",
-      key: window.localStorage.getItem(KEY_KEY) || "",
-    });
-  }, []);
 
   // Ménages supplémentaires ajoutés depuis /linge (Firebase) — indépendants de Hostaway.
   // Ménages no-show masqués depuis /linge : à exclure ici aussi, sinon un ménage
@@ -57,14 +47,11 @@ function Couts() {
     })();
   }, []);
 
-  const load = useCallback(async (f, t, acc, key) => {
-    if (!acc || !key) { setStatus("Identifiants Hostaway manquants — configure-les sur la page Fiches."); return; }
+  const load = useCallback(async (f, t) => {
     setLoading(true);
     setStatus("Chargement…");
     try {
-      const res = await fetch(`/api/departures?from=${f}&to=${t}`, {
-        headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-      });
+      const res = await fetch(`/api/departures?from=${f}&to=${t}`);
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Erreur");
 
@@ -94,8 +81,8 @@ function Couts() {
   }, []);
 
   useEffect(() => {
-    if (creds.account && creds.key) load(from, to, creds.account, creds.key);
-  }, [from, to, creds, load]);
+    load(from, to);
+  }, [from, to, load]);
 
   function setToday() { setFrom(today); setTo(today); }
   function setMonth() {
@@ -196,7 +183,7 @@ function Couts() {
             {residences.map(r => <option key={r} value={r}>{r}</option>)}
           </select>
         </div>
-        <button onClick={() => load(from, to, creds.account, creds.key)} disabled={loading} title="Actualiser">↻</button>
+        <button onClick={() => load(from, to)} disabled={loading} title="Actualiser">↻</button>
         <button className="primary" onClick={downloadCSV} disabled={!filtered.length}>Télécharger CSV</button>
         <span className="status">{status}</span>
       </div>

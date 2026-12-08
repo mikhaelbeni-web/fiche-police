@@ -84,13 +84,6 @@ export default function Utilisateurs() {
     await envoyer({ op: "supprimer", id: u.id }, "del:" + u.id);
   }
 
-  async function basculerPartage(valeur) {
-    const msg = valeur
-      ? "Réactiver l'ancien code commun ? Toute personne qui le connaît pourra de nouveau entrer, sans être identifiée."
-      : "Couper l'ancien code commun ? Seuls les codes personnels des utilisateurs en poste ouvriront le logiciel. Vérifie que tu as bien TON propre utilisateur en poste, sinon tu ne pourras plus entrer.";
-    if (!window.confirm(msg)) return;
-    await envoyer({ op: "codePartage", valeur }, "partage");
-  }
 
   if (busy === "load") return <div className="admin-note">Lecture…</div>;
   if (!data) return <Erreur e={err} />;
@@ -178,24 +171,6 @@ export default function Utilisateurs() {
         <Erreur e={err} />
       </section>
 
-      <section className="rg-card">
-        <h3>Ancien code commun {data.codePartage ? <span className="pill warn">encore accepté</span> : <span className="pill ok">coupé</span>}</h3>
-        {data.codePartage ? (
-          <p className="admin-note">
-            Pendant la mise en place, l&apos;ancien code commun ouvre encore le logiciel, sans dire qui est connecté
-            (la personne choisit alors son prénom dans la liste des utilisateurs en poste). Quand chacun a reçu son
-            code, coupe-le. Crée d&apos;abord <b>ton propre utilisateur</b> : l&apos;Espace admin s&apos;ouvre après le verrou d&apos;entrée.
-          </p>
-        ) : (
-          <p className="admin-note">Seuls les codes personnels des utilisateurs en poste ouvrent le logiciel. Les sessions ouvertes avec l&apos;ancien code sont fermées.</p>
-        )}
-        <div className="admin-actions">
-          <button className={data.codePartage ? "primary" : "ghost"} onClick={() => basculerPartage(!data.codePartage)} disabled={!!busy || (data.codePartage && enPoste === 0)}>
-            {busy === "partage" ? "…" : data.codePartage ? "Couper l'ancien code commun" : "Réactiver l'ancien code commun"}
-          </button>
-          {data.codePartage && enPoste === 0 && <span className="admin-note">Crée au moins un utilisateur en poste d&apos;abord.</span>}
-        </div>
-      </section>
     </div>
   );
 }

@@ -9,8 +9,6 @@
 import { useState, useEffect } from "react";
 import { parseAnnexeRows, applyMapping, unitsResidence, buildExpected, controlerFacture, buildReclamation, bilanControle, attendusHorsMois, plageHorsMois, TYPES, moisLabel, nettoyerEcarts, normRemise, libelleRemise } from "../lib/factureMenage";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 const RESIDENCES = ["Belleville", "Villiers", "Lantiez"];
 
 const eur = n => n == null ? "—" : n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
@@ -144,9 +142,6 @@ export default function FactureMenage() {
     const resi = over.residence ?? residence;
     const fichier = over.file ?? file;
     if (!fichier) { setStatus("Choisis d'abord l'annexe (fichier XLSX)."); return; }
-    const account = window.localStorage.getItem(ACCOUNT_KEY) || "";
-    const key = window.localStorage.getItem(KEY_KEY) || "";
-    if (!account || !key) { setStatus("Identifiants Hostaway manquants — configure-les sur la page Fiches."); return; }
     setBusy(true);
     setResult(null);
     try {
@@ -180,7 +175,7 @@ export default function FactureMenage() {
       setStatus("Chargement des ménages du mois…");
       const from = `${mois}-01`, to = lastDay(mois);
       const departs = async (a, b) => {
-        const res = await fetch(`/api/departures?from=${a}&to=${b}`, { headers: { "x-hostaway-account": account, "x-hostaway-key": key } });
+        const res = await fetch(`/api/departures?from=${a}&to=${b}`);
         const j = await res.json();
         if (!res.ok) throw new Error(j.error || "Erreur Hostaway");
         return j.groups;

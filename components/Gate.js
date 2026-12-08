@@ -2,7 +2,7 @@
 // Verrou d'entrée. Vérification du code CÔTÉ SERVEUR (/api/auth). Le code personnel
 // d'un utilisateur (Espace admin > Utilisateurs) dit aussi QUI est connecté : son
 // prénom est fourni à toutes les pages (components/Identite.js, lib/staff.js).
-// L'ancien code commun reste accepté tant que l'admin ne l'a pas coupé.
+// Seuls les codes personnels ouvrent le logiciel (l'ancien code commun est coupé).
 // Le code n'est jamais présent dans le bundle navigateur.
 // La session dure 5 h après la saisie du code : passé ce délai, le verrou se referme
 // tout seul (même si la page est restée ouverte) et il faut retaper le code.
@@ -72,6 +72,9 @@ export default function Gate({ children }) {
   }, [state]);
 
   useEffect(() => {
+    // Les identifiants Hostaway sont désormais sur le serveur : on efface ceux que
+    // d'anciennes versions avaient enregistrés dans ce navigateur.
+    try { localStorage.removeItem("hostaway_api_key"); localStorage.removeItem("hostaway_account"); } catch { /* navigation privée */ }
     let alive = true;
     fetch("/api/auth", { method: "GET", cache: "no-store" })
       .then(r => r.json())

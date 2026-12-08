@@ -9,8 +9,6 @@ import CodeModal from "../components/CodeModal";
 import { useCodeGate } from "../hooks/useCodeGate";
 import ReclamationsGmail, { RECLAMATIONS_COLLECTION } from "../components/ReclamationsGmail";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 const DELETE_PASSWORD = process.env.NEXT_PUBLIC_DELETE_PASSWORD || "2305";
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
@@ -199,12 +197,7 @@ function SinistreForm({ onSave, onCancel }) {
     if (q.trim().length < 2) { setResults([]); return; }
     setSearching(true);
     try {
-      const acc = window.localStorage.getItem(ACCOUNT_KEY) || "";
-      const key = window.localStorage.getItem(KEY_KEY) || "";
-      if (!acc || !key) { setFormStatus("Identifiants Hostaway non configurés (onglet Fiches de police) — utilise la saisie manuelle."); setSearching(false); return; }
-      const res = await fetch(`/api/reservation-search?q=${encodeURIComponent(q.trim())}`, {
-        headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-      });
+      const res = await fetch(`/api/reservation-search?q=${encodeURIComponent(q.trim())}`);
       const d = await res.json();
       if (!res.ok) { setFormStatus("Erreur recherche : " + (d.error || res.status)); setResults([]); }
       else { setResults(d.items || []); setFormStatus(""); }

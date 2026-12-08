@@ -1,7 +1,7 @@
 // pages/api/admin/hostaway/reservations.js
 // Réservations Hostaway qui touchent une période, pour le croisement igloohome.
 // Admin uniquement (404 sinon). LECTURE SEULE (GET Hostaway uniquement).
-// Identifiants Hostaway : ceux du poste (en-têtes x-hostaway-*), comme les autres pages.
+// Identifiants Hostaway : variables Vercel HOSTAWAY_ACCOUNT_ID / HOSTAWAY_API_KEY (serveur).
 import { requireAdminApi } from "../../../../lib/adminAuth";
 import { getAccessToken, fetchReservations } from "../../../../lib/hostaway";
 import { bellevilleReservations, unresolvedBelleville, addDays } from "../../../../lib/croisement";
@@ -14,10 +14,10 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ ok: false, error: "Lecture seule." });
   }
-  const accountId = req.headers["x-hostaway-account"] || process.env.HOSTAWAY_ACCOUNT_ID;
-  const apiKey = req.headers["x-hostaway-key"] || process.env.HOSTAWAY_API_KEY;
+  const accountId = process.env.HOSTAWAY_ACCOUNT_ID;
+  const apiKey = process.env.HOSTAWAY_API_KEY;
   if (!accountId || !apiKey) {
-    return res.status(400).json({ ok: false, etape: "hostaway", error: "Identifiants Hostaway absents sur ce poste (à saisir une fois dans Arrivées ou Ménage)." });
+    return res.status(400).json({ ok: false, etape: "hostaway", error: "Identifiants Hostaway absents du serveur (variables Vercel HOSTAWAY_ACCOUNT_ID / HOSTAWAY_API_KEY)." });
   }
   const { from, to } = req.query;
   if (!DAY.test(String(from)) || !DAY.test(String(to)) || to < from) {

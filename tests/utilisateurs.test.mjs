@@ -1,7 +1,7 @@
 // tests/utilisateurs.test.mjs
 // Un code par personne : le code seul ouvre le logiciel et dit qui est connecté.
 // Codes stockés en empreinte seulement, admin seul à gérer la liste, ancien code
-// commun accepté jusqu'à ce que l'admin le coupe.
+// commun refusé dès qu'un utilisateur est en poste (secours seulement si liste vide).
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -63,7 +63,6 @@ const cookieDe = r => `fp_session=${encodeURIComponent(setCookieValue(r, "fp_ses
 
 test("création : prénom et code obligatoires, code de 4 à 8 chiffres, jamais en clair", () => {
   let d = U.normaliserDoc(null);
-  assert.equal(d.codePartage, true, "l'ancien code commun reste accepté par défaut");
   assert.throws(() => U.appliquer(d, { op: "creer", nom: "", code: "123456" }), /obligatoire/);
   assert.throws(() => U.appliquer(d, { op: "creer", nom: "Fatou", code: "12" }), /4 à 8 chiffres/);
   assert.throws(() => U.appliquer(d, { op: "creer", nom: "Fatou", code: "12ab56" }), /4 à 8 chiffres/);
@@ -94,9 +93,17 @@ test("plus en poste : le code ne marche plus et le prénom sort des listes", () 
   assert.deepEqual(U.nomsEnPoste(d), ["Fatou"]);
 });
 
-test("impossible de couper le code commun sans utilisateur en poste", () => {
-  const d = U.normaliserDoc(null);
-  assert.throws(() => U.appliquer(d, { op: "codePartage", valeur: false }), /au moins un utilisateur/);
+test("le dernier utilisateur en poste ne peut être ni supprimé ni retiré du poste", () => {
+  let d = U.appliquer(U.normaliserDoc(null), { op: "creer", nom: "Mikhael", code: "135790" }, { id: "mikh00001" });
+  assert.throws(() => U.appliquer(d, { op: "supprimer", id: "mikh00001" }), /dernier utilisateur/);
+  assert.throws(() => U.appliquer(d, { op: "modifier", id: "mikh00001", enPoste: false }), /dernier utilisateur/);
+  d = U.appliquer(d, { op: "creer", nom: "Fatou", code: "222222" }, { id: "fatou0001" });
+  d = U.appliquer(d, { op: "modifier", id: "mikh00001", enPoste: false });
+  assert.deepEqual(U.nomsEnPoste(d), ["Fatou"]);
+  assert.throws(() => U.appliquer(d, { op: "supprimer", id: "fatou0001" }), /dernier utilisateur/);
+  d = U.appliquer(d, { op: "supprimer", id: "mikh00001" }); // hors poste : supprimable
+  assert.equal(d.utilisateurs.length, 1);
+  assert.throws(() => U.appliquer(d, { op: "codePartage", valeur: true }), /inconnue/, "plus de bouton pour réactiver le code commun");
 });
 
 test("jeton de session personnel : signé avec l'identifiant, falsification refusée", () => {
@@ -154,8 +161,9 @@ test("parcours complet : l'admin crée, la personne entre avec son code seul, so
 
 test("supprimer ou retirer du poste ferme la session de la personne", async () => {
   reset();
+  await adminPost({ op: "creer", nom: "Mikhael", code: "135790" });
   let r = await adminPost({ op: "creer", nom: "Zack", code: "777777" });
-  const id = r.body.utilisateurs[0].id;
+  const id = r.body.utilisateurs.find(u => u.nom === "Zack").id;
   const c = cookieDe(await entrer("777777"));
 
   r = await adminPost({ op: "modifier", id, enPoste: false });
@@ -175,26 +183,33 @@ test("supprimer ou retirer du poste ferme la session de la personne", async () =
   assert.equal((await entrer("777777")).statusCode, 401);
 });
 
-test("transition : l'ancien code commun marche jusqu'à ce que l'admin le coupe", async () => {
+test("code commun : refusé dès qu'un utilisateur est en poste, secours seulement si la liste est vide", async () => {
   reset();
   let r = await entrer("4242");
-  assert.equal(r.statusCode, 200);
+  assert.equal(r.statusCode, 200, "liste vide : le code commun permet à l'admin d'entrer pour créer les utilisateurs");
   assert.equal(r.body.nom, null);
   const commun = cookieDe(r);
 
-  r = await adminPost({ op: "codePartage", valeur: false });
-  assert.equal(r.statusCode, 400, "refusé tant qu'aucun utilisateur n'est en poste");
-
   await adminPost({ op: "creer", nom: "Mikhael", code: "135790" });
-  r = await adminPost({ op: "codePartage", valeur: false });
-  assert.equal(r.statusCode, 200);
-  assert.equal(r.body.codePartage, false);
-
   assert.equal((await entrer("4242")).statusCode, 401, "code commun refusé");
   const g = res();
   await auth(req({ cookies: [commun] }), g);
   assert.equal(g.body.authenticated, false, "session ouverte avec le code commun fermée");
-  assert.equal((await entrer("135790")).statusCode, 200);
+  assert.match(g.body.raison, /code personnel/);
+  r = await entrer("135790");
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.body.nom, "Mikhael");
+});
+
+test("Firestore injoignable : le code commun n'ouvre plus rien", async () => {
+  reset();
+  await adminPost({ op: "creer", nom: "Mikhael", code: "135790" });
+  store._resetUtilisateursCacheForTests();
+  const vraiFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("réseau coupé"); };
+  try {
+    assert.equal((await entrer("4242")).statusCode, 401);
+  } finally { globalThis.fetch = vraiFetch; }
 });
 
 test("le code commun ne peut pas devenir un code personnel", async () => {

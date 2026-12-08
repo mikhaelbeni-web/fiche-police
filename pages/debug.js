@@ -3,11 +3,9 @@
 // nom du listing, ID top-level, ID de sous-unité réel, et résolution actuelle.
 // Surligne les cas où un même nom de listing a plusieurs listingUnitId différents
 // (signe qu'il s'agit d'un multi-unit non encore mappé dans lib/apartments.js).
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Head from "next/head";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
 
@@ -16,7 +14,6 @@ function Debug() {
   const [to, setTo] = useState(isoDay(new Date()));
   const [rows, setRows] = useState(null);
   const [status, setStatus] = useState("");
-  const [creds, setCreds] = useState({ account: "", key: "" });
 
   // Diagnostic arrivées : voit pourquoi une réservation (ex. Airbnb) est
   // écartée par isActive() — statut brut, canal, annulation.
@@ -25,19 +22,10 @@ function Debug() {
   const [arrRows, setArrRows] = useState(null);
   const [arrStatus, setArrStatus] = useState("");
 
-  useEffect(() => {
-    setCreds({
-      account: window.localStorage.getItem(ACCOUNT_KEY) || "",
-      key: window.localStorage.getItem(KEY_KEY) || "",
-    });
-  }, []);
-
   async function load() {
     setStatus("Chargement…");
     try {
-      const res = await fetch(`/api/debug-multiunit?from=${from}&to=${to}`, {
-        headers: { "x-hostaway-account": creds.account, "x-hostaway-key": creds.key },
-      });
+      const res = await fetch(`/api/debug-multiunit?from=${from}&to=${to}`);
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Erreur");
       setRows(j.rows);
@@ -65,9 +53,7 @@ function Debug() {
   async function loadArrivals() {
     setArrStatus("Chargement…");
     try {
-      const res = await fetch(`/api/arrivals?from=${arrFrom}&to=${arrTo}&debug=1`, {
-        headers: { "x-hostaway-account": creds.account, "x-hostaway-key": creds.key },
-      });
+      const res = await fetch(`/api/arrivals?from=${arrFrom}&to=${arrTo}&debug=1`);
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Erreur");
       setArrRows(j.rows);

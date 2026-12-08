@@ -87,9 +87,7 @@ export default function Stocks({ adminExpiresAt, serverNowMs }) {
     (async () => {
       setAnalyseErreur("");
       try {
-        const acc = window.localStorage.getItem("hostaway_account") || "";
-        const key = window.localStorage.getItem("hostaway_api_key") || "";
-        const r = await fetch("/api/stocks-analyse", { headers: acc && key ? { "x-hostaway-account": acc, "x-hostaway-key": key } : {} });
+        const r = await fetch("/api/stocks-analyse");
         const d = await r.json().catch(() => ({}));
         if (annule) return;
         if (!r.ok) { setAnalyseErreur(d.error || `Calcul impossible (HTTP ${r.status}).`); return; }

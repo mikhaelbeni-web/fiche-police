@@ -10,8 +10,6 @@ import StaffBar from "../components/StaffBar";
 import { useIdentite } from "../components/Identite";
 import { getCurrentStaff, setCurrentStaff, listStaff, ensureStaff } from "../lib/staff";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 
 const PILL = { ok: "ok", "nom-proche": "warn", "autre-code": "warn", alerte: "bad", introuvable: "bad", tentative: "bad", "a-verifier": "warn", "sans-code": "warn", erreur: "warn" };
 const ALERTES = new Set(["alerte", "introuvable", "tentative"]);
@@ -230,7 +228,6 @@ function fmtCourt(d) {
 
 function NoShow() {
   const [date, setDate] = useState("");
-  const [creds, setCreds] = useState({ account: "", key: "" });
   const [data, setData] = useState(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
@@ -240,17 +237,15 @@ function NoShow() {
   const [pret, setPret] = useState(false);
   useEffect(() => {
     setDate(parisDay(-1));
-    setCreds({ account: localStorage.getItem(ACCOUNT_KEY) || "", key: localStorage.getItem(KEY_KEY) || "" });
     setPret(true);
   }, []);
 
   // Sans « refresh » : résultat de la vérification automatique du matin s'il existe.
-  const verifier = useCallback(async (d, c, refresh = false) => {
+  const verifier = useCallback(async (d, refresh = false) => {
     setLoading(true); setData(null);
     setStatus(refresh ? "Lecture des serrures… (jusqu'à une minute)" : "Chargement…");
     try {
-      const headers = c.account && c.key ? { "x-hostaway-account": c.account, "x-hostaway-key": c.key } : {};
-      const r = await fetch(`/api/no-show?date=${d}${refresh ? "&refresh=1" : ""}`, { headers });
+      const r = await fetch(`/api/no-show?date=${d}${refresh ? "&refresh=1" : ""}`);
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       setData(j);
@@ -262,7 +257,7 @@ function NoShow() {
     }
   }, []);
 
-  useEffect(() => { if (pret && date) verifier(date, creds); }, [pret, date, creds, verifier]);
+  useEffect(() => { if (pret && date) verifier(date); }, [pret, date, verifier]);
 
   const lignes = (data?.resultats || []).filter(r => !seulementAlertes || r.statut !== "ok");
   const groupes = [];
@@ -287,7 +282,7 @@ function NoShow() {
           <label>Arrivées du</label>
           <input type="date" value={date} max={parisDay(0)} onChange={e => setDate(e.target.value)} />
         </div>
-        <button onClick={() => verifier(date, creds, true)} disabled={loading || !date}>↻ Revérifier maintenant</button>
+        <button onClick={() => verifier(date, true)} disabled={loading || !date}>↻ Revérifier maintenant</button>
         <label className="ns-filtre"><input type="checkbox" checked={seulementAlertes} onChange={e => setSeulementAlertes(e.target.checked)} /> Masquer les codes activés</label>
         <span className="status">{status}</span>
       </div>
