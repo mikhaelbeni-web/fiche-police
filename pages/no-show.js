@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Head from "next/head";
 import StaffBar from "../components/StaffBar";
+import { useIdentite } from "../components/Identite";
 import { getCurrentStaff, setCurrentStaff, listStaff, ensureStaff } from "../lib/staff";
 
 const KEY_KEY = "hostaway_api_key";
@@ -28,11 +29,19 @@ function fmtHeure(iso) {
   return isNaN(x) ? "" : x.toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(":", "h");
 }
 
-const DECISIONS = { "no-show": "No show confirmé", present: "Client présent" };
+const DECISIONS = { present: "Client arrivé", "no-show": "Pas arrivé (no show)", annule: "Déclaration annulée" };
+const PILL_DECISION = { present: "ok", "no-show": "bad", annule: "info" };
+const VIA = { perso: "code personnel", commun: "code commun" };
 
-// Liste « À traiter » : tous les codes non activés des 14 derniers jours. Le réceptionniste en
-// poste tranche chaque ligne : vrai no show, ou client présent (erreur de code, autre accès).
-function Suivi({ rafraichir }) {
+function quiDeclare(h) {
+  return `${h.par}${h.via === "commun" ? " (code commun)" : ""}`;
+}
+
+// Liste « À déclarer » : arrivées de la VEILLE dont le code n'a pas été activé. Le réceptionniste
+// en poste déclare chaque client arrivé ou pas arrivé. Chaque déclaration est gardée, signée par
+// la personne connectée (code personnel) ; les jours précédents restent consultables.
+function Suivi({ rafraichir, onData }) {
+  const { nom: nomCode } = useIdentite();
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [moi, setMoi] = useState("");
@@ -40,16 +49,17 @@ function Suivi({ rafraichir }) {
   const [api, setApi] = useState(null);
   const [notes, setNotes] = useState({});
   const [envoi, setEnvoi] = useState("");
-  const [voirTraitees, setVoirTraitees] = useState(false);
+  const [voirAvant, setVoirAvant] = useState(false);
+  const [modifier, setModifier] = useState({});
 
   const charger = useCallback(async () => {
     try {
       const r = await fetch("/api/no-show/suivi?jours=14");
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-      setData(j); setErr("");
+      setData(j); setErr(""); onData && onData(j);
     } catch (e) { setErr(e.message); }
-  }, []);
+  }, [onData]);
 
   useEffect(() => { charger(); }, [charger, rafraichir]);
   useEffect(() => {
@@ -72,67 +82,138 @@ function Suivi({ rafraichir }) {
     choisir(nom);
   }
 
-  async function decider(l, statut) {
-    if (!moi) { setErr("Choisis d'abord ton prénom."); return; }
+  // Connecté avec un code personnel : le serveur signe avec ce prénom, rien à choisir.
+  const qui = nomCode || moi;
+
+  async function declarer(l, statut) {
+    if (!qui) { setErr("Choisis d'abord ton prénom."); return; }
     setEnvoi(l.cle);
     try {
       const r = await fetch("/api/no-show/suivi", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cle: l.cle, statut, note: notes[l.cle] ?? l.decision?.note ?? "", par: moi }) });
+        body: JSON.stringify({ cle: l.cle, statut, note: notes[l.cle] ?? l.decision?.note ?? "", par: qui }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      setModifier(m => ({ ...m, [l.cle]: false }));
       await charger();
     } catch (e) { setErr(e.message); } finally { setEnvoi(""); }
   }
 
-  const lignes = (data?.lignes || []).filter(l => voirTraitees || !l.decision);
+  const veille = data?.veille;
+  const lignes = (data?.lignes || []).filter(l => l.date === veille || (voirAvant && (l.date !== veille)));
   return (
     <div className="recap ns-suivi">
       <div className="recap-head">
         <div>
-          <div className="recap-title">À traiter : codes non activés</div>
-          <div className="recap-sub">14 derniers jours. Pour chaque client, appelle ou vérifie sur place, puis indique si c&apos;est un vrai no show ou si le client est bien dans son appartement (erreur de code, autre accès).</div>
+          <div className="recap-title">{veille ? `Arrivées d'hier (${fmtCourt(veille)}) : client arrivé ou pas ?` : "Arrivées d'hier : client arrivé ou pas ?"}</div>
+          <div className="recap-sub">Clients d&apos;hier dont le code n&apos;a pas été activé. Vérifie (appel, passage, message) puis déclare s&apos;il est arrivé ou non. Chaque déclaration est gardée avec le prénom de la personne connectée ; changer d&apos;avis ajoute une ligne à l&apos;historique sans effacer la précédente.</div>
+          {data && !data.veilleVerifiee && <div className="recap-sub ns-encours">La vérification des arrivées d&apos;hier n&apos;a pas encore été faite (elle tourne chaque matin vers 9h) : clique « Revérifier maintenant » sur la date d&apos;hier.</div>}
         </div>
         <div className="recap-total">
-          <div className="n" style={{ color: data?.aTraiter ? "var(--bad)" : "var(--ok)" }}>{data ? data.aTraiter : "…"}</div>
-          <div className="l">à traiter</div>
+          <div className="n" style={{ color: data?.aTraiterVeille ? "var(--bad)" : "var(--ok)" }}>{data ? data.aTraiterVeille : "…"}</div>
+          <div className="l">à déclarer</div>
         </div>
       </div>
       <StaffBar current={moi} list={staff} onPick={choisir} onAdd={ajouter} compact />
-      <label className="ns-filtre ns-filtre-clair"><input type="checkbox" checked={voirTraitees} onChange={e => setVoirTraitees(e.target.checked)} /> Afficher aussi les lignes déjà traitées</label>
+      {data && (
+        <label className="ns-filtre ns-filtre-clair"><input type="checkbox" checked={voirAvant} onChange={e => setVoirAvant(e.target.checked)} />
+          {" "}Voir aussi les jours précédents (14 jours){data.aTraiterAvant ? ` : ${data.aTraiterAvant} non déclaré${data.aTraiterAvant > 1 ? "s" : ""}` : ""}</label>
+      )}
       {err && <div className="ns-err">Erreur : {err}</div>}
-      {data && lignes.length === 0 && <div className="empty-state">Rien à traiter.</div>}
+      {data && lignes.length === 0 && <div className="empty-state">{data.veilleVerifiee ? "Tous les codes d'hier ont été activés : rien à déclarer." : "Rien à déclarer pour l'instant."}</div>}
       {lignes.length > 0 && (
         <div className="tbl-wrap"><table className="tbl tbl-cards ns-tbl">
-          <thead><tr><th>Arrivée</th><th>N°</th><th>Client</th><th>OTA</th><th>Code donné</th><th>Résultat</th><th>Note</th><th>Décision</th></tr></thead>
+          <thead><tr><th>Arrivée</th><th>N°</th><th>Client</th><th>OTA</th><th>Code donné</th><th>Résultat</th><th>Note</th><th>Déclaration</th></tr></thead>
           <tbody>
-            {lignes.map(l => (
-              <tr key={l.cle} className={l.decision ? "" : "ns-alerte"}>
-                <td data-label="Arrivée">{fmtCourt(l.date)}</td>
-                <td className="apt" data-label="N°">{l.appartement}<div className="card-meta">{l.residence}</div></td>
-                <td data-label="Client">{l.client}</td>
-                <td data-label="OTA">{l.ota}</td>
-                <td data-label="Code donné" className="ns-code">{l.codeDonne || (l.aCode ? <span className="ns-code-manquant">Revérifier le {jj(l.date)} pour l&apos;afficher</span> : "—")}<div className="card-meta">{l.systeme}{l.serrure ? ` · ${l.serrure}` : ""}</div></td>
-                <td data-label="Résultat"><span className={`pill ${PILL[l.statut] || "info"}`}>{l.libelle}</span><div className="card-meta">{l.detail}</div></td>
-                <td data-label="Note"><input className="ns-note" placeholder="ex. client joint, code 2 inversé" value={notes[l.cle] ?? l.decision?.note ?? ""} onChange={e => setNotes({ ...notes, [l.cle]: e.target.value })} /></td>
-                <td data-label="Décision" className="ns-decision">
-                  {l.decision ? (
-                    <div>
-                      <span className={`pill ${l.decision.statut === "no-show" ? "bad" : "ok"}`}>{DECISIONS[l.decision.statut]}</span>
-                      <div className="card-meta">{l.decision.par} · {fmtHeure(l.decision.le)}</div>
-                      <button className="ns-btn-lien" disabled={envoi === l.cle} onClick={() => decider(l, "")}>Annuler</button>
-                    </div>
-                  ) : (
-                    <div className="ns-btns">
-                      <button className="ns-btn bad" disabled={envoi === l.cle} onClick={() => decider(l, "no-show")}>No show</button>
-                      <button className="ns-btn ok" disabled={envoi === l.cle} onClick={() => decider(l, "present")}>Client présent</button>
-                    </div>
-                  )}
-                </td>
+            {lignes.map(l => {
+              const enModif = modifier[l.cle] || !l.decision;
+              const anciennes = l.decision ? (l.historique || []).slice(0, -1) : (l.historique || []);
+              return (
+                <tr key={l.cle} className={l.decision ? "" : "ns-alerte"}>
+                  <td data-label="Arrivée">{fmtCourt(l.date)}</td>
+                  <td className="apt" data-label="N°">{l.appartement}<div className="card-meta">{l.residence}</div></td>
+                  <td data-label="Client">{l.client}</td>
+                  <td data-label="OTA">{l.ota}</td>
+                  <td data-label="Code donné" className="ns-code">{l.codeDonne || (l.aCode ? <span className="ns-code-manquant">Revérifier le {jj(l.date)} pour l&apos;afficher</span> : "—")}<div className="card-meta">{l.systeme}{l.serrure ? ` · ${l.serrure}` : ""}</div></td>
+                  <td data-label="Résultat"><span className={`pill ${PILL[l.statut] || "info"}`}>{l.libelle}</span><div className="card-meta">{l.detail}</div></td>
+                  <td data-label="Note"><input className="ns-note" placeholder="ex. client joint, code 2 inversé" value={notes[l.cle] ?? l.decision?.note ?? ""} onChange={e => setNotes({ ...notes, [l.cle]: e.target.value })} /></td>
+                  <td data-label="Déclaration" className="ns-decision">
+                    {l.decision && (
+                      <div>
+                        <span className={`pill ${PILL_DECISION[l.decision.statut] || "info"}`}>{DECISIONS[l.decision.statut]}</span>
+                        <div className="card-meta">par {quiDeclare(l.decision)} · {fmtHeure(l.decision.le)}</div>
+                      </div>
+                    )}
+                    {enModif ? (
+                      <div className="ns-btns">
+                        <button className="ns-btn ok" disabled={envoi === l.cle || l.decision?.statut === "present"} onClick={() => declarer(l, "present")}>Arrivé</button>
+                        <button className="ns-btn bad" disabled={envoi === l.cle || l.decision?.statut === "no-show"} onClick={() => declarer(l, "no-show")}>Pas arrivé</button>
+                        {l.decision && <button className="ns-btn-lien" onClick={() => setModifier(m => ({ ...m, [l.cle]: false }))}>Fermer</button>}
+                      </div>
+                    ) : (
+                      <button className="ns-btn-lien" onClick={() => setModifier(m => ({ ...m, [l.cle]: true }))}>Modifier</button>
+                    )}
+                    {anciennes.length > 0 && (
+                      <div className="ns-avant">Avant : {anciennes.slice(-3).reverse().map(h => `${DECISIONS[h.statut] || h.statut} par ${quiDeclare(h)} le ${fmtHeure(h.le)}`).join(" ; ")}</div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table></div>
+      )}
+    </div>
+  );
+}
+
+// Historique de toutes les déclarations (120 jours), filtrable par personne.
+function Historique({ data }) {
+  const [qui, setQui] = useState("");
+  const [nb, setNb] = useState(50);
+  if (!data) return null;
+  const tout = data.historique || [];
+  const liste = tout.filter(h => !qui || h.par === qui);
+  return (
+    <div className="recap ns-historique">
+      <div className="recap-head">
+        <div>
+          <div className="recap-title">Historique des déclarations</div>
+          <div className="recap-sub">Qui a déclaré chaque client arrivé ou pas arrivé, et quand (120 derniers jours). « Code commun » : prénom choisi dans la page, sans code personnel.</div>
+        </div>
+        <div className="recap-total">
+          <div className="n">{data.historiqueTotal || 0}</div>
+          <div className="l">déclaration{(data.historiqueTotal || 0) > 1 ? "s" : ""}</div>
+        </div>
+      </div>
+      {(data.personnes || []).length > 0 && (
+        <div className="ns-personnes">
+          <button className={`staff-chip ${qui ? "" : "current"}`} onClick={() => setQui("")}>Tout le monde</button>
+          {data.personnes.map(p => (
+            <button key={p.par} className={`staff-chip ${qui === p.par ? "current" : ""}`} onClick={() => setQui(qui === p.par ? "" : p.par)}>
+              {p.par} · {p.present || 0} arrivé{(p.present || 0) > 1 ? "s" : ""}, {p["no-show"] || 0} pas arrivé{(p["no-show"] || 0) > 1 ? "s" : ""}{p.annule ? `, ${p.annule} annulée${p.annule > 1 ? "s" : ""}` : ""}
+            </button>
+          ))}
+        </div>
+      )}
+      {liste.length === 0 ? <div className="empty-state">Aucune déclaration{qui ? ` de ${qui}` : ""}.</div> : (
+        <div className="tbl-wrap"><table className="tbl tbl-cards ns-tbl">
+          <thead><tr><th>Quand</th><th>Qui</th><th>Déclaration</th><th>Client</th><th>N°</th><th>Arrivée prévue</th><th>Note</th></tr></thead>
+          <tbody>
+            {liste.slice(0, nb).map((h, i) => (
+              <tr key={`${h.cle}-${h.le}-${i}`}>
+                <td data-label="Quand">{fmtHeure(h.le)}</td>
+                <td data-label="Qui">{h.par}<div className="card-meta">{VIA[h.via] || ""}</div></td>
+                <td data-label="Déclaration"><span className={`pill ${PILL_DECISION[h.statut] || "info"}`}>{DECISIONS[h.statut] || h.statut}</span>{h.annule ? <div className="card-meta">(était : {DECISIONS[h.annule]})</div> : null}</td>
+                <td data-label="Client">{h.client || "—"}</td>
+                <td className="apt" data-label="N°">{h.appartement || "—"}<div className="card-meta">{h.residence}</div></td>
+                <td data-label="Arrivée prévue">{fmtCourt(h.arrivee)}</td>
+                <td data-label="Note">{h.note || ""}</td>
               </tr>
             ))}
           </tbody>
         </table></div>
       )}
+      {liste.length > nb && <button className="ns-btn-lien" onClick={() => setNb(nb + 100)}>Voir plus ({liste.length - nb} restantes)</button>}
     </div>
   );
 }
@@ -154,6 +235,7 @@ function NoShow() {
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [seulementAlertes, setSeulementAlertes] = useState(false);
+  const [suiviData, setSuiviData] = useState(null);
 
   const [pret, setPret] = useState(false);
   useEffect(() => {
@@ -211,7 +293,7 @@ function NoShow() {
       </div>
 
       <div className="menage-page ns-page">
-        <Suivi rafraichir={data?.verifieLe} />
+        <Suivi rafraichir={data?.verifieLe} onData={setSuiviData} />
         <div className="recap">
           <div className="recap-head">
             <div>
@@ -265,6 +347,7 @@ function NoShow() {
             </div>
           ))}
         </div>
+        <Historique data={suiviData} />
       </div>
     </>
   );

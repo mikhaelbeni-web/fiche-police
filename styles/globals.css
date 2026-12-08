@@ -2542,3 +2542,7 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
 .jr-chg del { color: var(--bad); text-decoration: line-through; word-break: break-word; }
 .jr-chg ins { color: var(--ok); text-decoration: none; font-weight: 600; word-break: break-word; }
 .jr-chg .linklike { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; }
+/* No show : déclarations (arrivé / pas arrivé) et historique */
+.ns-avant { margin-top: 6px; font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.ns-personnes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.ns-page .ns-historique { margin-bottom: 0; }

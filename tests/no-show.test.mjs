@@ -192,8 +192,34 @@ test("suivi : décisions du réceptionniste et lignes à traiter", () => {
   l = ns.lignesASuivre(parDate, s.decisions);
   assert.equal(l[0].reservationId, "8", "les lignes non traitées d'abord");
   assert.equal(l[1].decision.par, "Thomas");
-  s = ns.appliquerDecisionNS(s, { cle, statut: "" });
+  s = ns.appliquerDecisionNS(s, { cle, statut: "", par: "Thomas" });
   assert.deepEqual(s.decisions, {});
+  assert.equal(s.historique.length, 2, "l'annulation est gardée dans l'historique");
+  assert.equal(s.historique[1].statut, "annule");
+  assert.equal(s.historique[1].annule, "present");
+});
+
+test("suivi : chaque déclaration est gardée, avec la personne et son mode de connexion", () => {
+  const cle = "2026-12-07:42:372378";
+  const ligne = { client: "Marie Dupont", appartement: "A3", residence: "Lantiez", codeDonne: "456789" };
+  let s = ns.appliquerDecisionNS({}, { cle, statut: "no-show", par: "Thomas", via: "perso", ligne }, "2026-12-08T09:00:00.000Z");
+  s = ns.appliquerDecisionNS(s, { cle, statut: "present", note: "arrivé à 23h, code inversé", par: "Sarah", via: "commun", ligne }, "2026-12-08T10:30:00.000Z");
+  assert.deepEqual(s.decisions[cle], { statut: "present", note: "arrivé à 23h, code inversé", par: "Sarah", via: "commun", le: "2026-12-08T10:30:00.000Z" });
+  assert.deepEqual(s.historique.map(h => [h.statut, h.par, h.via]), [["no-show", "Thomas", "perso"], ["present", "Sarah", "commun"]]);
+  assert.equal(s.historique[0].client, "Marie Dupont");
+  assert.equal(s.historique[0].arrivee, "2026-12-07");
+  assert.ok(!JSON.stringify(s).includes("456789"), "jamais le code dans l'historique");
+  const { historique, personnes } = ns.historiqueDeclarations(s);
+  assert.equal(historique[0].par, "Sarah", "plus récente d'abord");
+  assert.deepEqual(personnes.map(p => [p.par, p.total, p["no-show"] || 0, p.present || 0, p.codePerso]),
+    [["Sarah", 1, 0, 1, false], ["Thomas", 1, 1, 0, true]]);
+  const l = ns.lignesASuivre({ "2026-12-07": { resultats: [{ reservationId: "42", appartementId: "372378", statut: "alerte" }] } }, s.decisions, s.historique);
+  assert.equal(l[0].historique.length, 2);
+  assert.equal(l[0].decision.par, "Sarah");
+  // 120 jours gardés.
+  s = ns.appliquerDecisionNS(s, { cle: "2027-04-30:43:372378", statut: "present", par: "Thomas", ligne }, "2027-05-01T09:00:00.000Z");
+  assert.deepEqual(s.historique.map(h => h.cle), ["2027-04-30:43:372378"]);
+  assert.deepEqual(Object.keys(s.decisions), ["2027-04-30:43:372378"]);
 });
 
 test("route suivi : session exigée", async () => {
