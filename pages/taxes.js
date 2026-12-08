@@ -926,7 +926,7 @@ function RecoverForm({ fs, unrecovered, totalEnCaisse, baseline, sumClient, sumE
         setStatus(`Récupération enregistrée : ${euros2(rec)} récupérés, ${euros2(left)} laissés en caisse.`);
         onDone();
       } catch (err) { setStatus("Erreur : " + err.message); }
-    });
+    }, "Valider cette récupération d’espèces ?");
   }
 
   return (

@@ -109,10 +109,10 @@ function Incendie({ verrouiller, changerCode, importRapide, finImport }) {
       await fs.deleteDoc(fs.doc(fs.db, COL_VERIFS, v.id));
       // Les documents restent consultables, détachés de la vérification supprimée.
       await Promise.all(docs.filter(d => d.verificationId === v.id).map(d => fs.updateDoc(fs.doc(fs.db, COL_DOCS, d.id), { verificationId: null })));
-    })),
+    }), "Supprimer cette vérification ?"),
     addFacture: (payload) => run("Enregistrement", () => fs.addDoc(fs.collection(fs.db, COL_FACTURES), { ...payload, createdAt: new Date().toISOString() })),
-    deleteFacture: (f) => requestCode(() => run("Suppression", () => fs.deleteDoc(fs.doc(fs.db, COL_FACTURES, f.id)))),
-    deleteDocument: (d) => requestCode(() => run("Suppression", () => fs.deleteDoc(fs.doc(fs.db, COL_DOCS, d.id)))),
+    deleteFacture: (f) => requestCode(() => run("Suppression", () => fs.deleteDoc(fs.doc(fs.db, COL_FACTURES, f.id))), "Supprimer cette facture ?"),
+    deleteDocument: (d) => requestCode(() => run("Suppression", () => fs.deleteDoc(fs.doc(fs.db, COL_DOCS, d.id))), "Supprimer ce document ?"),
   };
 
   if (!ready) return <div className="menage-page"><div className="recap"><div className="empty-state">Chargement…</div></div></div>;

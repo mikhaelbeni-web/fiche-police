@@ -4,6 +4,8 @@
 // Seuls les utilisateurs « en poste » peuvent entrer et apparaissent dans les listes
 // de prénoms (Check-list, No show, Espèces…). Les codes ne sont jamais relus :
 // ils s'affichent UNE fois, au moment où l'admin les crée.
+// Case « Admin » : le code de la personne ouvre aussi l'Espace admin et dispense des
+// codes de confirmation (2305). Accès complet avec son seul code.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import { adminCall, Erreur } from "./api";
@@ -41,7 +43,7 @@ export default function Utilisateurs() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState("load");
-  const [nouveau, setNouveau] = useState({ nom: "", code: "" });
+  const [nouveau, setNouveau] = useState({ nom: "", code: "", admin: false });
   const [codeDonne, setCodeDonne] = useState(null); // { nom, code } affiché une seule fois
   const [edition, setEdition] = useState(null); // { id, nom, code }
   const [anciens, setAnciens] = useState([]);
@@ -64,9 +66,9 @@ export default function Utilisateurs() {
   }
 
   async function creer() {
-    const { nom, code } = nouveau;
-    const d = await envoyer({ op: "creer", nom, code }, "creer");
-    if (d) { setCodeDonne({ nom: nom.trim(), code }); setNouveau({ nom: "", code: "" }); }
+    const { nom, code, admin } = nouveau;
+    const d = await envoyer({ op: "creer", nom, code, admin }, "creer");
+    if (d) { setCodeDonne({ nom: nom.trim(), code }); setNouveau({ nom: "", code: "", admin: false }); }
   }
 
   async function enregistrerEdition() {
@@ -102,6 +104,10 @@ export default function Utilisateurs() {
           prénom remplit automatiquement « Qui es-tu ? », le réceptionniste des espèces, le no show, les stocks.
           Seuls les utilisateurs <b>en poste</b> peuvent entrer et apparaissent dans les listes de prénoms.
         </p>
+        <p className="admin-note">
+          <b>Admin</b> : son code donne l&apos;accès complet. L&apos;Espace admin s&apos;ouvre sans mot de passe (lien « 🔒 Admin »
+          en haut à droite) et le code 2305 ne lui est plus demandé. Le changement compte à sa prochaine connexion.
+        </p>
 
         {codeDonne && (
           <div className="usr-donne" role="status">
@@ -112,7 +118,7 @@ export default function Utilisateurs() {
         )}
 
         <div className="tbl-wrap"><table className="tbl admin-tbl usr-tbl">
-          <thead><tr><th>Prénom</th><th>En poste</th><th>Code</th><th>Créé le</th><th></th></tr></thead>
+          <thead><tr><th>Prénom</th><th>En poste</th><th>Admin</th><th>Code</th><th>Créé le</th><th></th></tr></thead>
           <tbody>
             {liste.map(u => {
               const ed = edition && edition.id === u.id;
@@ -126,6 +132,13 @@ export default function Utilisateurs() {
                       <input type="checkbox" checked={u.enPoste} disabled={!!busy}
                         onChange={e => envoyer({ op: "modifier", id: u.id, enPoste: e.target.checked }, "poste:" + u.id)} />
                       {u.enPoste ? "En poste" : "Plus en poste"}
+                    </label>
+                  </td>
+                  <td>
+                    <label className="usr-poste">
+                      <input type="checkbox" checked={Boolean(u.admin)} disabled={!!busy}
+                        onChange={e => envoyer({ op: "modifier", id: u.id, admin: e.target.checked }, "admin:" + u.id)} />
+                      {u.admin ? "Admin" : "—"}
                     </label>
                   </td>
                   <td>{ed
@@ -145,7 +158,7 @@ export default function Utilisateurs() {
                 </tr>
               );
             })}
-            {liste.length === 0 && <tr><td colSpan={5} className="admin-note">Aucun utilisateur pour l&apos;instant.</td></tr>}
+            {liste.length === 0 && <tr><td colSpan={6} className="admin-note">Aucun utilisateur pour l&apos;instant.</td></tr>}
           </tbody>
         </table></div>
 
@@ -155,6 +168,10 @@ export default function Utilisateurs() {
             <input className="usr-nom" value={nouveau.nom} maxLength={40} placeholder="Prénom" onChange={e => setNouveau({ ...nouveau, nom: e.target.value })} />
             <ChampCode value={nouveau.code} busy={!!busy} onChange={code => setNouveau({ ...nouveau, code })}
               onProposer={() => proposer(code => setNouveau(n => ({ ...n, code })))} />
+            <label className="usr-poste">
+              <input type="checkbox" checked={nouveau.admin} onChange={e => setNouveau({ ...nouveau, admin: e.target.checked })} />
+              Admin (accès complet)
+            </label>
             <button className="primary" onClick={creer} disabled={!!busy || !nouveau.nom.trim() || nouveau.code.length < 4}>
               {busy === "creer" ? "Création…" : "Créer"}
             </button>

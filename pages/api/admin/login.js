@@ -5,7 +5,7 @@
 // 401 avec acces: true, pour que la page redemande le code d'accès au lieu d'afficher
 // un « Introuvable » trompeur (la page de connexion est déjà visible par tout titulaire du code).
 import {
-  isAdminConfigured, hasAccessSession, verifyPassword, makeAdminToken, adminCookieHeader,
+  isAdminConfigured, hasAccessSession, sessionUid, verifyPassword, makeAdminToken, adminCookieHeader,
   loginBlocked, recordLoginFailure, clearLoginFailures,
 } from "../../../lib/adminAuth";
 import { journaliser } from "../../../lib/journalStore";
@@ -38,7 +38,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: "Mot de passe incorrect." });
   }
   clearLoginFailures(req);
-  const { token, exp } = makeAdminToken();
+  const { token, exp } = makeAdminToken(Date.now(), sessionUid(req));
   await journaliser(req, { type: "connexion-admin", collection: "session", docId: "" });
   res.setHeader("Set-Cookie", adminCookieHeader(token));
   return res.status(200).json({ ok: true, expiresAt: exp });

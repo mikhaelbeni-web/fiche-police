@@ -4,17 +4,30 @@
 //   const { requestCode, codeModalProps } = useCodeGate("2305");
 //   ... requestCode(() => { /* code protégé, exécuté seulement si le code est bon */ });
 //   ... <CodeModal {...codeModalProps} /> quelque part dans le rendu du composant
+//
+// Une personne connectée avec le code d'un utilisateur « Admin » a l'accès complet :
+// l'action s'exécute directement, sans fenêtre de code. Quand la fenêtre de code était
+// la seule confirmation (aucun confirm() avant), l'appelant passe une question en 2e
+// argument : l'admin la voit à la place du code, pour éviter une suppression d'un clic.
+//   requestCode(() => supprimer(), "Supprimer ce document ?")
 import { useState, useCallback } from "react";
+import { useIdentite } from "../components/Identite";
 
 export function useCodeGate(expectedCode, title) {
   const [open, setOpen] = useState(false);
   const pendingRef = useState({ current: null })[0];
+  const { admin } = useIdentite();
 
-  const requestCode = useCallback((action) => {
+  const requestCode = useCallback((action, questionAdmin) => {
+    if (admin) {
+      if (questionAdmin && !window.confirm(questionAdmin)) return;
+      if (action) action();
+      return;
+    }
     pendingRef.current = action;
     setOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [admin]);
 
   function handleSubmit(code) {
     setOpen(false);

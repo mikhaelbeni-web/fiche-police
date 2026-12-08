@@ -8,12 +8,16 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useIdentite } from "./Identite";
 
 // Sur téléphone (≤ 640 px, voir globals.css) la barre d'onglets est remplacée
 // par une barre compacte : bouton « Menu » + nom de la page en cours. Le menu
 // s'ouvre en panneau plein écran, une page par ligne de 48 px. Les deux
 // variantes sont toujours rendues et c'est le CSS qui choisit : pas de
 // différence entre le rendu serveur et le navigateur.
+//
+// À droite de la barre : « Se déconnecter » pour tout le monde (la personne suivante
+// tape son propre code) et, pour un utilisateur admin, un lien direct vers l'Espace admin.
 
 const ALL_ITEMS = [
   { href: "/", label: "Fiches de police" },
@@ -46,6 +50,8 @@ export default function Nav() {
   const [visibleCount, setVisibleCount] = useState(ALL_ITEMS.length);
   const containerRef = useRef(null);
   const measureRef = useRef(null);
+  const sessionRef = useRef(null);
+  const { nom, admin, changerDePersonne } = useIdentite();
   const current = router.pathname;
   const [sheet, setSheet] = useState(false);
   // Une sous-page (ex. /codes/admin) garde son onglet parent actif.
@@ -81,7 +87,9 @@ export default function Nav() {
     const container = containerRef.current;
     const measure = measureRef.current;
     if (!container || !measure) return;
-    const available = container.offsetWidth;
+    // La place du bloc « Se déconnecter » (et « Admin ») est réservée à droite.
+    const session = sessionRef.current ? sessionRef.current.offsetWidth + 16 : 0;
+    const available = container.offsetWidth - session;
     const itemNodes = Array.from(measure.children);
     let used = 0;
     let count = 0;
@@ -102,7 +110,7 @@ export default function Nav() {
     recompute();
     window.addEventListener("resize", recompute);
     return () => window.removeEventListener("resize", recompute);
-  }, [recompute]);
+  }, [recompute, nom, admin]);
 
   const visible = ALL_ITEMS.slice(0, visibleCount);
   const overflow = ALL_ITEMS.slice(visibleCount);
@@ -116,6 +124,8 @@ export default function Nav() {
         Menu
       </button>
       <span className="mobile-nav-title">{currentLabel}</span>
+      <button className="mobile-nav-logout" onClick={changerDePersonne}
+        title={nom ? `Connecté(e) : ${nom}` : undefined}>Se déconnecter</button>
     </nav>
     {sheet && (
       <div className="mobile-nav-overlay" onClick={() => setSheet(false)}>
@@ -125,6 +135,13 @@ export default function Nav() {
             <span>Toutes les pages</span>
             <button className="mobile-nav-close" onClick={() => setSheet(false)} aria-label="Fermer le menu">✕</button>
           </div>
+          {nom && <div className="mobile-nav-who">Connecté(e) : <b>{nom}</b></div>}
+          {admin && (
+            <Link href="/codes/admin" onClick={() => setSheet(false)}
+              className={`mobile-nav-link mobile-nav-admin${current.startsWith("/codes/admin") ? " active" : ""}`}>
+              🔒 Espace admin
+            </Link>
+          )}
           {ALL_ITEMS.map(m => (
             <Link key={m.href} href={m.href} onClick={() => setSheet(false)}
               className={`mobile-nav-link${isCurrent(m.href) ? " active" : ""}`}
@@ -168,6 +185,17 @@ export default function Nav() {
           )}
         </div>
       )}
+      <div className="nav-session" ref={sessionRef}>
+        {admin && (
+          <Link href="/codes/admin" className={`main-nav-item nav-admin${current.startsWith("/codes/admin") ? " active" : ""}`}>
+            🔒 Admin
+          </Link>
+        )}
+        <button className="nav-logout" onClick={changerDePersonne}
+          title="Ferme la session : la personne suivante tape son propre code">
+          {nom ? <span className="nav-who">{nom}</span> : null}Se déconnecter
+        </button>
+      </div>
     </nav>
     </>
   );
