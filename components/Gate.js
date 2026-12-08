@@ -34,6 +34,11 @@ export default function Gate({ children }) {
   }
 
   async function changerDePersonne() {
+    // D'abord envoyer au journal les actions encore en attente (lib/firestoreTrace.js),
+    // tant que la session de cette personne est ouverte. 3 s au plus.
+    if (typeof window !== "undefined" && typeof window.__viderJournal === "function") {
+      try { await Promise.race([window.__viderJournal(), new Promise(r => setTimeout(r, 3000))]); } catch { /* jamais bloquant */ }
+    }
     try { await fetch("/api/auth", { method: "DELETE" }); } catch { /* le cookie expire de toute façon */ }
     setIdentiteSession(null);
     setExpiree(false);

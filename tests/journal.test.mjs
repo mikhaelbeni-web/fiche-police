@@ -205,3 +205,49 @@ test("aucune page n'écrit dans Firestore sans passer par le journal", async () 
     .filter(f => /["']firebase\/firestore["']/.test(fsMod.readFileSync(f, "utf8")));
   assert.deepEqual(fautifs, [], "importer Firestore depuis lib/firestoreTrace.js");
 });
+
+test("connexion ou code refusé : pas d'« admin » hérité du cookie de la personne d'avant", async () => {
+  reset();
+  const admin = await cookieAdmin();
+  let r = res();
+  await utilisateurs(req({ method: "POST", cookies: [accessCookie(), admin], body: { op: "creer", nom: "Fatou", code: "135790" } }), r);
+  assert.equal(r.statusCode, 200);
+  r = res();
+  await auth(req({ method: "POST", cookies: [accessCookie(), admin], body: { code: "000999" } }), r);
+  assert.equal(r.statusCode, 401);
+  r = res();
+  await auth(req({ method: "POST", cookies: [accessCookie(), admin], body: { code: "135790" } }), r);
+  assert.equal(r.statusCode, 200);
+  const j = await lireJour();
+  const refus = j.entrees.find(e => e.type === "echec-connexion");
+  assert.equal(refus.admin, false);
+  assert.equal(refus.uid, null);
+  const cx = j.entrees.find(e => e.type === "connexion" && e.qui === "Fatou");
+  assert.equal(cx.admin, false, "Fatou n'est pas admin, même si le poste avait un accès admin ouvert avant elle");
+});
+
+test("action envoyée après coup : heure réelle gardée, et jamais mise au nom de la personne suivante", async () => {
+  reset();
+  let r = res();
+  await utilisateurs(req({ method: "POST", cookies: [accessCookie(), await cookieAdmin()], body: { op: "creer", nom: "Karim", code: "112233" } }), r);
+  r = res();
+  await auth(req({ method: "POST", body: { code: "112233" } }), r);
+  const c = cookieDe(r);
+  const envoi = Date.now() + 7 * 60 * 1000; // horloge de l'appareil en avance de 7 min : sans effet
+  r = res();
+  await journalRoute(req({ method: "POST", cookies: [c], body: { envoi, declare: "Karim", entrees: [
+    { ...ENTREE, chemin: "cash_entries/recente", heure: envoi - 20 * 1000, nom: "Karim" },
+    { ...ENTREE, chemin: "cash_entries/ancienne", heure: envoi - 3 * 3600 * 1000, nom: "Zack" },
+  ] } }), r);
+  assert.equal(r.statusCode, 200);
+  const j = await lireJour();
+  const recente = j.entrees.find(e => e.docId === "recente");
+  assert.equal(recente.qui, "Karim");
+  assert.ok(!recente.tardive);
+  assert.ok(Math.abs(Date.parse(recente.faitA) - (Date.now() - 20000)) < 5000, "heure de l'action, pas de l'envoi");
+  const ancienne = j.entrees.find(e => e.docId === "ancienne");
+  assert.equal(ancienne.qui, "Non vérifié", "faite avant la connexion de Karim");
+  assert.equal(ancienne.uid, null);
+  assert.equal(ancienne.tardive, true);
+  assert.equal(ancienne.declare, "Zack", "prénom qu'avait le navigateur au moment de l'action");
+});

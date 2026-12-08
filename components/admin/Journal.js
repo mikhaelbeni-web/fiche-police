@@ -5,8 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { adminCall, Erreur } from "./api";
 import { TYPES, libelleZone } from "../../lib/journal";
+import { annuaire, personneDe, filtrer, optionsFiltres, momentAction } from "../../lib/journalVue";
 
 const TZ = "Europe/Paris";
+const SANS_FILTRE = { qui: "", type: "", zone: "", cherche: "" };
 
 function aujourdhui() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -22,24 +24,34 @@ function heure(iso) {
   return iso ? new Date(iso).toLocaleTimeString("fr-FR", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
 }
 
+function jourDe(iso) {
+  return iso ? new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)) : "";
+}
+
+// Heure de l'action ; la date en plus si l'action date d'un autre jour que la page affichée.
+function quand(iso, jour) {
+  if (!iso) return "";
+  if (jourDe(iso) === jour) return heure(iso);
+  return `${new Date(iso).toLocaleDateString("fr-FR", { timeZone: TZ, day: "numeric", month: "numeric" })} ${heure(iso)}`;
+}
+
 function jourLisible(jour) {
   return new Date(`${jour}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-function auteur(e) {
-  let s = e.qui || "?";
-  if (e.qui === "Code commun" && e.declare) s += ` (dit : ${e.declare})`;
-  return s;
-}
-
-function csv(lignes) {
+function csv(lignes, ann, jour) {
   const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const tete = ["n°", "heure", "qui", "admin", "action", "zone", "page", "document", "changements", "appareil", "adresse IP"];
-  const corps = lignes.map(e => [
-    e.n, heure(e.ts), auteur(e), e.admin ? "oui" : "", TYPES[e.type] || e.type, libelleZone(e.collection), e.page || "", e.docId || "",
-    (e.changements || []).map(c => `${c.champ} : ${c.avant || "∅"} → ${c.apres || "∅"}`).join(" | "), e.appareil || "", e.ip || "",
-  ].map(esc).join(";"));
-  return "﻿" + [tete.map(esc).join(";"), ...corps].join("\r\n");
+  const tete = ["n°", "heure de l'action", "notée au journal à", "qui", "précision", "admin", "action", "zone", "page", "document", "changements", "appareil", "adresse IP"];
+  const corps = lignes.map(e => {
+    const p = personneDe(e, ann);
+    const m = momentAction(e);
+    return [
+      e.n, quand(m.fait, jour), m.envoye ? quand(m.envoye, jour) : "", p.nom, [p.alors ? `noté « ${p.alors} »` : "", p.note].filter(Boolean).join(" ; "),
+      e.admin ? "oui" : "", TYPES[e.type] || e.type, libelleZone(e.collection), e.page || "", e.docId || "",
+      (e.changements || []).map(c => `${c.champ} : ${c.avant || "∅"} → ${c.apres || "∅"}`).join(" | "), e.appareil || "", e.ip || "",
+    ].map(esc).join(";");
+  });
+  return "\ufeff" + [tete.map(esc).join(";"), ...corps].join("\r\n");
 }
 
 function Changements({ liste }) {
@@ -69,10 +81,11 @@ export default function Journal() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [qui, setQui] = useState("");
-  const [type, setType] = useState("");
-  const [zone, setZone] = useState("");
-  const [cherche, setCherche] = useState("");
+  const [utilisateurs, setUtilisateurs] = useState([]);
+  // Les filtres restent quand on change de jour (suivre une personne d'un jour à l'autre).
+  const [f, setF] = useState(SANS_FILTRE);
+  const [choisis, setChoisis] = useState({}); // clé personne -> prénom, pour garder le choix affiché
+  const changer = (k, v) => setF(prev => ({ ...prev, [k]: v }));
 
   const charger = useCallback(async (j) => {
     setBusy(true); setErr(null);
@@ -83,23 +96,25 @@ export default function Journal() {
 
   useEffect(() => { charger(jour); }, [jour, charger]);
 
+  // Prénoms actuels des utilisateurs : une personne renommée reste UNE seule personne.
+  useEffect(() => {
+    adminCall(router, "/api/admin/utilisateurs").then(d => setUtilisateurs(d.utilisateurs || [])).catch(() => { /* noms du journal seulement */ });
+  }, [router]);
+
+  const ann = useMemo(() => annuaire(utilisateurs), [utilisateurs]);
   const entrees = useMemo(() => (data ? [...data.entrees].reverse() : []), [data]);
-  const personnes = useMemo(() => [...new Set(entrees.map(auteur))].sort((a, b) => a.localeCompare(b, "fr")), [entrees]);
-  const zones = useMemo(() => [...new Set(entrees.map(e => e.collection).filter(Boolean))].sort(), [entrees]);
-  const filtrees = entrees.filter(e => {
-    if (qui && auteur(e) !== qui) return false;
-    if (type && e.type !== type) return false;
-    if (zone && e.collection !== zone) return false;
-    if (cherche) {
-      const t = cherche.toLocaleLowerCase("fr");
-      const tout = [auteur(e), e.docId, e.page, libelleZone(e.collection), ...(e.changements || []).flatMap(c => [c.champ, c.avant, c.apres])].join(" ").toLocaleLowerCase("fr");
-      if (!tout.includes(t)) return false;
-    }
-    return true;
-  });
+  const opts = useMemo(() => optionsFiltres(entrees, f, utilisateurs, choisis), [entrees, f, utilisateurs, choisis]);
+  const filtrees = useMemo(() => filtrer(entrees, f, ann), [entrees, f, ann]);
+  const actifs = ["qui", "type", "zone", "cherche"].filter(k => f[k]).length;
+
+  function choisirPersonne(cle) {
+    const p = opts.personnes.flatMap(g => g.options).find(o => o.cle === cle);
+    if (p) setChoisis(c => ({ ...c, [cle]: p.nom }));
+    changer("qui", cle);
+  }
 
   function telecharger() {
-    const blob = new Blob([csv(filtrees)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([csv(filtrees, ann, jour)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `journal-${jour}.csv`;
@@ -112,33 +127,50 @@ export default function Journal() {
       <h3>Journal : qui a fait quoi</h3>
       <p className="admin-note">
         Chaque connexion, ajout, modification ou suppression faite dans le logiciel, avec la personne déterminée
-        par <b>son code</b>. Avec l&apos;ancien code commun, la ligne indique « Code commun » et le prénom choisi
-        dans la page entre parenthèses (simple déclaration, non vérifiée).
+        par <b>son code</b>, sous son prénom actuel. Les lignes de l&apos;ancien code commun sont à part : le prénom
+        indiqué y était choisi dans la page (simple déclaration, non vérifiée).
       </p>
 
       <div className="jr-barre">
-        <button className="ghost" onClick={() => setJour(j => decaler(j, -1))} disabled={busy}>◀</button>
-        <input type="date" value={jour} max={aujourdhui()} onChange={e => e.target.value && setJour(e.target.value)} />
-        <button className="ghost" onClick={() => setJour(j => decaler(j, 1))} disabled={busy || jour >= aujourdhui()}>▶</button>
+        <button className="ghost" onClick={() => setJour(j => decaler(j, -1))} disabled={busy} aria-label="Jour précédent">◀</button>
+        <input type="date" value={jour} max={aujourdhui()} onChange={e => e.target.value && setJour(e.target.value)} aria-label="Jour affiché" />
+        <button className="ghost" onClick={() => setJour(j => decaler(j, 1))} disabled={busy || jour >= aujourdhui()} aria-label="Jour suivant">▶</button>
         <span className="jr-jour">{jourLisible(jour)}</span>
         <button className="ghost" onClick={() => charger(jour)} disabled={busy}>{busy ? "Lecture…" : "Actualiser"}</button>
         <button className="ghost push-right" onClick={telecharger} disabled={!filtrees.length}>Télécharger (Excel CSV)</button>
       </div>
 
-      <div className="jr-filtres">
-        <select value={qui} onChange={e => setQui(e.target.value)}>
-          <option value="">Toutes les personnes</option>
-          {personnes.map(p => <option key={p}>{p}</option>)}
-        </select>
-        <select value={type} onChange={e => setType(e.target.value)}>
-          <option value="">Toutes les actions</option>
-          {Object.entries(TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
-        <select value={zone} onChange={e => setZone(e.target.value)}>
-          <option value="">Toutes les zones</option>
-          {zones.map(z => <option key={z} value={z}>{libelleZone(z)}</option>)}
-        </select>
-        <input type="search" placeholder="Rechercher (client, montant, appartement…)" value={cherche} onChange={e => setCherche(e.target.value)} />
+      <div className="jr-filtres" role="group" aria-label="Filtres du journal">
+        <label className="jr-filtre">
+          <span>Personne</span>
+          <select value={f.qui} onChange={e => choisirPersonne(e.target.value)}>
+            <option value="">Toutes ({opts.tous.qui})</option>
+            {opts.personnes.map(g => (
+              <optgroup key={g.id} label={g.libelle}>
+                {g.options.map(p => <option key={p.cle} value={p.cle}>{p.nom} ({p.n})</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <label className="jr-filtre">
+          <span>Action</span>
+          <select value={f.type} onChange={e => changer("type", e.target.value)}>
+            <option value="">Toutes ({opts.tous.type})</option>
+            {opts.types.map(t => <option key={t.cle} value={t.cle}>{t.nom} ({t.n})</option>)}
+          </select>
+        </label>
+        <label className="jr-filtre">
+          <span>Zone</span>
+          <select value={f.zone} onChange={e => changer("zone", e.target.value)}>
+            <option value="">Toutes ({opts.tous.zone})</option>
+            {opts.zones.map(z => <option key={z.cle} value={z.cle}>{z.nom} ({z.n})</option>)}
+          </select>
+        </label>
+        <label className="jr-filtre jr-filtre-cherche">
+          <span>Rechercher</span>
+          <input type="search" placeholder="Client, montant, appartement…" value={f.cherche} onChange={e => changer("cherche", e.target.value)} />
+        </label>
+        {actifs > 0 && <button className="ghost jr-effacer" onClick={() => setF(SANS_FILTRE)}>Effacer les filtres ({actifs})</button>}
       </div>
 
       <Erreur e={err} />
@@ -154,23 +186,37 @@ export default function Journal() {
         )
       )}
 
+      {data && actifs > 0 && <p className="admin-note jr-compte" aria-live="polite">{filtrees.length} action(s) affichée(s) sur {entrees.length}.</p>}
+
       {data && (
         <div className="tbl-wrap"><table className="tbl admin-tbl jr-tbl">
           <thead><tr><th>Heure</th><th>Qui</th><th>Action</th><th>Où</th><th>Détail</th></tr></thead>
           <tbody>
-            {filtrees.map(e => (
-              <tr key={e.n} className={`jr-${e.type}`}>
-                <td className="jr-heure">{heure(e.ts)}<div className="admin-note">n° {e.n}</div></td>
-                <td><b>{auteur(e)}</b>{e.admin ? <span className="pill info jr-admin">admin</span> : null}</td>
-                <td>{TYPES[e.type] || e.type}</td>
-                <td>{libelleZone(e.collection)}{e.docId ? <div className="admin-note jr-doc">{e.docId}</div> : null}{e.page ? <div className="admin-note">{e.page}</div> : null}</td>
-                <td>
-                  <Changements liste={e.changements} />
-                  {e.collection === "session" && <div className="admin-note">{[e.appareil, e.ip].filter(Boolean).join(" · ")}</div>}
-                </td>
-              </tr>
-            ))}
-            {filtrees.length === 0 && <tr><td colSpan={5} className="admin-note">Aucune action {entrees.length ? "pour ces filtres" : "ce jour-là"}.</td></tr>}
+            {filtrees.map(e => {
+              const p = personneDe(e, ann);
+              const m = momentAction(e);
+              return (
+                <tr key={e.n} className={`jr-${e.type}`}>
+                  <td className="jr-heure">{quand(m.fait, jour)}<div className="admin-note">n° {e.n}{m.envoye ? ` · noté à ${quand(m.envoye, jour)}` : ""}</div></td>
+                  <td>
+                    <b>{p.nom}</b>{e.admin ? <span className="pill info jr-admin">admin</span> : null}
+                    {p.alors ? <div className="admin-note">noté « {p.alors} » à ce moment-là</div> : null}
+                    {p.note ? <div className="admin-note">{p.note}</div> : null}
+                  </td>
+                  <td>{TYPES[e.type] || e.type}</td>
+                  <td>{libelleZone(e.collection)}{e.docId ? <div className="admin-note jr-doc">{e.docId}</div> : null}{e.page ? <div className="admin-note">{e.page}</div> : null}</td>
+                  <td>
+                    <Changements liste={e.changements} />
+                    {e.collection === "session" && <div className="admin-note">{[e.appareil, e.ip].filter(Boolean).join(" · ")}</div>}
+                  </td>
+                </tr>
+              );
+            })}
+            {filtrees.length === 0 && (
+              <tr><td colSpan={5} className="admin-note">
+                {entrees.length ? <>Aucune action pour ces filtres ce jour-là. <button className="linklike" onClick={() => setF(SANS_FILTRE)}>Effacer les filtres</button></> : "Aucune action ce jour-là."}
+              </td></tr>
+            )}
           </tbody>
         </table></div>
       )}

@@ -85,7 +85,8 @@ export default async function handler(req, res) {
     if (!utilisateur && !partage) {
       echec(req);
       // Jamais le code tapé : seulement le fait qu'un code a été refusé.
-      await journaliser(req, { type: "echec-connexion", collection: "session", docId: "", qui: "Code refusé" }, { nom: "" });
+      // Personne n'est identifié : ni prénom, ni accès admin (les cookies reçus sont ceux d'avant).
+      await journaliser(req, { type: "echec-connexion", collection: "session", docId: "", qui: "Code refusé", uid: null, admin: false }, { nom: "" });
       return res.status(401).json({ authenticated: false, error: "Code incorrect." });
     }
     essais.delete(ip(req));
@@ -93,7 +94,8 @@ export default async function handler(req, res) {
     const now = Date.now();
     const { token, exp } = makeSessionToken(now, utilisateur ? utilisateur.id : "");
     const admin = Boolean(utilisateur && utilisateur.admin && isAdminConfigured());
-    await journaliser(req, { type: admin ? "connexion-admin" : "connexion", collection: "session", docId: "", uid: utilisateur ? utilisateur.id : null }, { nom: utilisateur ? utilisateur.nom : "" });
+    // admin : celui de CETTE connexion, pas celui du cookie de la personne d'avant.
+    await journaliser(req, { type: admin ? "connexion-admin" : "connexion", collection: "session", docId: "", uid: utilisateur ? utilisateur.id : null, admin }, { nom: utilisateur ? utilisateur.nom : "" });
     // Cookies 5 h, HttpOnly (invisibles au JS), Secure. Toute nouvelle connexion remplace
     // l'accès admin précédent du poste : posé pour un admin, effacé pour les autres.
     res.setHeader("Set-Cookie", [
