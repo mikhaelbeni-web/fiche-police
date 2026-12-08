@@ -6,8 +6,6 @@
 import { useState, useEffect } from "react";
 import Head from "next/head";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 
 function fmtFr(d) {
   if (!d) return "";
@@ -35,10 +33,7 @@ function Taches() {
   async function load() {
     setStatus("Chargement…");
     try {
-      const acc = window.localStorage.getItem(ACCOUNT_KEY) || "";
-      const key = window.localStorage.getItem(KEY_KEY) || "";
-      if (!acc || !key) { setStatus("Identifiants Hostaway non configurés (onglet Fiches de police)."); setReady(true); return; }
-      const res = await fetch("/api/tasks", { headers: { "x-hostaway-account": acc, "x-hostaway-key": key } });
+      const res = await fetch("/api/tasks");
       const d = await res.json();
       if (!res.ok) { setStatus("Erreur : " + (d.error || res.status)); setReady(true); return; }
       setItems(d.items || []);

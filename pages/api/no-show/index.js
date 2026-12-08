@@ -108,8 +108,8 @@ export default async function handler(req, res) {
   }
 
   // Mêmes jetons que le serveur (variables Vercel), ou ceux du poste s'ils sont envoyés.
-  const accountId = req.headers["x-hostaway-account"] || process.env.HOSTAWAY_ACCOUNT_ID;
-  const apiKey = req.headers["x-hostaway-key"] || process.env.HOSTAWAY_API_KEY;
+  const accountId = process.env.HOSTAWAY_ACCOUNT_ID;
+  const apiKey = process.env.HOSTAWAY_API_KEY;
   if (!accountId || !apiKey) return res.status(401).json({ error: "Identifiants Hostaway absents (variables Vercel HOSTAWAY_ACCOUNT_ID / HOSTAWAY_API_KEY)." });
 
   try {

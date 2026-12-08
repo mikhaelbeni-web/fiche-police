@@ -145,43 +145,23 @@ function Sheet({ r }) {
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
-
 export default function App() {
   return <Home />;
 }
 
+// Les identifiants Hostaway sont sur le serveur (variables Vercel
+// HOSTAWAY_ACCOUNT_ID / HOSTAWAY_API_KEY) : plus rien à saisir sur le poste.
 function Home() {
   const [day, setDay] = useState(isoDay(new Date()));
   const [list, setList] = useState(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
-  const [apiKey, setApiKey] = useState("");
-  const [account, setAccount] = useState("");
-  const [saved, setSaved] = useState(false);
-  const [showSetup, setShowSetup] = useState(false);
 
-  // Récupère les identifiants mémorisés à l'ouverture
-  useEffect(() => {
-    const k = typeof window !== "undefined" ? window.localStorage.getItem(KEY_KEY) : "";
-    const a = typeof window !== "undefined" ? window.localStorage.getItem(ACCOUNT_KEY) : "";
-    if (k) setApiKey(k);
-    if (a) setAccount(a);
-    if (k && a) setSaved(true);
-  }, []);
-
-  const load = useCallback(async (d, acc, key) => {
-    if (!acc || !key) { setStatus("Renseigne l'Account ID et l'API Key."); setList(null); return; }
+  const load = useCallback(async (d) => {
     setLoading(true);
     setStatus("Chargement…");
     try {
-      const res = await fetch(`/api/reservations?from=${d}&to=${d}`, {
-        headers: {
-          "x-hostaway-account": acc,
-          "x-hostaway-key": key,
-        },
-      });
+      const res = await fetch(`/api/reservations?from=${d}&to=${d}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur");
       const arr = data.result || [];
@@ -195,26 +175,8 @@ function Home() {
     }
   }, []);
 
-  // Chargement auto : à l'ouverture (si identifiants présents) et à chaque changement de jour
-  useEffect(() => {
-    if (saved && account && apiKey) load(day, account, apiKey);
-  }, [day, saved, account, apiKey, load]);
-
-  function saveCreds() {
-    if (!account.trim() || !apiKey.trim()) return;
-    window.localStorage.setItem(ACCOUNT_KEY, account.trim());
-    window.localStorage.setItem(KEY_KEY, apiKey.trim());
-    setSaved(true);
-    setShowSetup(false);
-    load(day, account.trim(), apiKey.trim());
-  }
-
-  function forgetCreds() {
-    window.localStorage.removeItem(ACCOUNT_KEY);
-    window.localStorage.removeItem(KEY_KEY);
-    setAccount(""); setApiKey(""); setSaved(false); setList(null);
-    setStatus("Identifiants effacés.");
-  }
+  // Chargement auto : à l'ouverture et à chaque changement de jour
+  useEffect(() => { load(day); }, [day, load]);
 
   function shiftDay(n) {
     const d = new Date(day + "T12:00:00");
@@ -234,59 +196,23 @@ function Home() {
       <div className="toolbar fiche-toolbar">
         <h1>Fiches de Police</h1>
 
-        {!saved || showSetup ? (
-          <div className="token-setup">
-            <input
-              type="text"
-              className="acc"
-              placeholder="Account ID"
-              value={account}
-              onChange={e => setAccount(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && saveCreds()}
-              autoFocus
-            />
-            <input
-              type="password"
-              placeholder="API Key Hostaway…"
-              value={apiKey}
-              onChange={e => setApiKey(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && saveCreds()}
-            />
-            <button className="arrow save" onClick={saveCreds} title="Enregistrer">→</button>
-          </div>
-        ) : (
-          <>
-            <div className="daynav">
-              <button className="arrow" onClick={() => shiftDay(-1)} title="Jour précédent">‹</button>
-              <div className="daylabel">{dayLabel}</div>
-              <button className="arrow" onClick={() => shiftDay(1)} title="Jour suivant">›</button>
-            </div>
-            <button className="fiche-today" onClick={() => setDay(isoDay(new Date()))}>Aujourd'hui</button>
-            <button className="fiche-icon" onClick={() => load(day, account, apiKey)} disabled={loading} title="Actualiser" aria-label="Actualiser">↻</button>
-            <button className="primary" onClick={() => window.print()} disabled={!list || !list.length}>Imprimer</button>
-            <button className="ghost fiche-icon" onClick={() => setShowSetup(true)} title="Changer les identifiants" aria-label="Changer les identifiants">⚙</button>
-          </>
-        )}
-
+        <div className="daynav">
+          <button className="arrow" onClick={() => shiftDay(-1)} title="Jour précédent">‹</button>
+          <div className="daylabel">{dayLabel}</div>
+          <button className="arrow" onClick={() => shiftDay(1)} title="Jour suivant">›</button>
+        </div>
+        <button className="fiche-today" onClick={() => setDay(isoDay(new Date()))}>Aujourd'hui</button>
+        <button className="fiche-icon" onClick={() => load(day)} disabled={loading} title="Actualiser" aria-label="Actualiser">↻</button>
+        <button className="primary" onClick={() => window.print()} disabled={!list || !list.length}>Imprimer</button>
         <span className="status">{status}</span>
-        {saved && !showSetup && (
-          <button className="ghost forget" onClick={forgetCreds} title="Oublier les identifiants">Déconnecter</button>
-        )}
       </div>
 
       <div className="sheets">
-        {!saved && !loading && (
-          <div className="empty-state">
-            Renseigne ton <strong>Account ID</strong> et ton <strong>API Key</strong> Hostaway une seule fois,
-            puis valide avec la flèche <strong>→</strong>. Ils restent enregistrés sur cet appareil :
-            à la prochaine ouverture, les arrivées du jour s'afficheront automatiquement.
-          </div>
-        )}
         {loading && <div className="empty-state">Chargement des arrivées…</div>}
-        {!loading && saved && list && list.length === 0 && (
+        {!loading && list && list.length === 0 && (
           <div className="empty-state">Aucune arrivée ce jour.</div>
         )}
-        {!loading && saved && list && list.map((r, i) => <Sheet key={i} r={r} />)}
+        {!loading && list && list.map((r, i) => <Sheet key={i} r={r} />)}
       </div>
     </>
   );

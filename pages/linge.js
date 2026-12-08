@@ -9,8 +9,6 @@ import { listApartments, isDepartureMoved, isNoShowHidden } from "../lib/apartme
 import CodeModal from "../components/CodeModal";
 import { useCodeGate } from "../hooks/useCodeGate";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 
 // Même code que pour les suppressions sensibles de Gestion des espèces (solde
 // de départ / lignes taxe de séjour). Frein volontaire côté navigateur, pas
@@ -43,7 +41,6 @@ function Linge() {
   const [items, setItems] = useState([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
-  const [creds, setCreds] = useState({ account: "", key: "" });
 
   // Ménages supplémentaires (Firebase)
   const [fs, setFs] = useState(null);
@@ -183,21 +180,11 @@ function Linge() {
     });
   }
 
-  useEffect(() => {
-    setCreds({
-      account: window.localStorage.getItem(ACCOUNT_KEY) || "",
-      key: window.localStorage.getItem(KEY_KEY) || "",
-    });
-  }, []);
-
-  const load = useCallback(async (d, acc, key) => {
-    if (!acc || !key) { setStatus("Identifiants Hostaway manquants — configure-les sur la page Fiches."); return; }
+  const load = useCallback(async (d) => {
     setLoading(true);
     setStatus("Chargement…");
     try {
-      const res = await fetch(`/api/linen?day=${d}`, {
-        headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-      });
+      const res = await fetch(`/api/linen?day=${d}`);
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Erreur");
       setItems(j.items || []);
@@ -216,8 +203,8 @@ function Linge() {
   }, []);
 
   useEffect(() => {
-    if (creds.account && creds.key) load(day, creds.account, creds.key);
-  }, [day, creds, load]);
+    load(day);
+  }, [day, load]);
 
   function shiftDay(n) {
     const d = new Date(day + "T12:00:00");
@@ -272,7 +259,7 @@ function Linge() {
           <button className="arrow" onClick={() => shiftDay(1)}>›</button>
         </div>
         <button onClick={() => setDay(isoDay(new Date()))}>Aujourd&apos;hui</button>
-        <button onClick={() => load(day, creds.account, creds.key)} disabled={loading} title="Actualiser" aria-label="Actualiser" className="linge-refresh">↻</button>
+        <button onClick={() => load(day)} disabled={loading} title="Actualiser" aria-label="Actualiser" className="linge-refresh">↻</button>
         <button className="primary" onClick={() => window.print()} disabled={!sheetItems.length}>Imprimer</button>
         <span className="status">{status}</span>
       </div>

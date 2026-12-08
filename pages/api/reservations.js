@@ -6,6 +6,7 @@
 // est taggé, toutes ses sous-unités passent le filtre.
 
 import { resolveApartment } from "../../lib/apartments";
+import { verifySession } from "../../lib/hostaway";
 
 let tokenCache = { key: null, accessToken: null, expiresAt: 0 };
 
@@ -103,11 +104,13 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Lecture seule : seule la consultation est autorisée." });
   }
+  // Les identifiants Hostaway sont sur le serveur : sans session, rien n'est lu.
+  if (!verifySession(req)) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
 
-  const accountId = req.headers["x-hostaway-account"] || process.env.HOSTAWAY_ACCOUNT_ID;
-  const apiKey = req.headers["x-hostaway-key"] || process.env.HOSTAWAY_API_KEY;
+  const accountId = process.env.HOSTAWAY_ACCOUNT_ID;
+  const apiKey = process.env.HOSTAWAY_API_KEY;
   if (!accountId || !apiKey) {
-    return res.status(401).json({ error: "Account ID et API Key Hostaway requis." });
+    return res.status(401).json({ error: "Identifiants Hostaway absents du serveur (variables Vercel HOSTAWAY_ACCOUNT_ID / HOSTAWAY_API_KEY)." });
   }
 
   const { from, to, debug } = req.query;

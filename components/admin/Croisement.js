@@ -179,11 +179,7 @@ export default function Croisement({ onReglages }) {
       if (!locks.length) throw { error: "Aucune serrure validée. Ouvrez Réglages > Serrures et validez la correspondance." };
 
       setProgress({ etape: "Réservations Hostaway…", i: 0, n: locks.length, lignes: [] });
-      const acc = window.localStorage.getItem("hostaway_account") || "";
-      const key = window.localStorage.getItem("hostaway_api_key") || "";
-      const resas = await adminCall(router, `/api/admin/hostaway/reservations?from=${from}&to=${to}`, {
-        headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-      });
+      const resas = await adminCall(router, `/api/admin/hostaway/reservations?from=${from}&to=${to}`);
 
       const events = {};
       const incidents = [];

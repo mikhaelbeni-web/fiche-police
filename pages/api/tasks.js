@@ -15,9 +15,9 @@ export default async function handler(req, res) {
   if (req.method !== "GET") return res.status(405).json({ error: "Lecture seule." });
   if (!verifySession(req)) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
 
-  const accountId = req.headers["x-hostaway-account"];
-  const apiKey = req.headers["x-hostaway-key"];
-  if (!accountId || !apiKey) return res.status(401).json({ error: "Account ID et API Key requis." });
+  const accountId = process.env.HOSTAWAY_ACCOUNT_ID;
+  const apiKey = process.env.HOSTAWAY_API_KEY;
+  if (!accountId || !apiKey) return res.status(401).json({ error: "Identifiants Hostaway absents du serveur (variables Vercel HOSTAWAY_ACCOUNT_ID / HOSTAWAY_API_KEY)." });
 
   const debug = req.query.debug === "1";
 

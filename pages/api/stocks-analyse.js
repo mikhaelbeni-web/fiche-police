@@ -25,9 +25,9 @@ export function sejoursDe(raw, listingMap = {}) {
 }
 
 async function lireSejours(req, debut, fin) {
-  const accountId = req.headers["x-hostaway-account"] || process.env.HOSTAWAY_ACCOUNT_ID;
-  const apiKey = req.headers["x-hostaway-key"] || process.env.HOSTAWAY_API_KEY;
-  if (!accountId || !apiKey) throw new Error("identifiants Hostaway absents sur ce poste (à saisir une fois sur la page Fiches)");
+  const accountId = process.env.HOSTAWAY_ACCOUNT_ID;
+  const apiKey = process.env.HOSTAWAY_API_KEY;
+  if (!accountId || !apiKey) throw new Error("identifiants Hostaway absents du serveur (variables Vercel HOSTAWAY_ACCOUNT_ID / HOSTAWAY_API_KEY)");
   const token = await getAccessToken(accountId, apiKey);
   const raw = [];
   for (let offset = 0; offset < 10000; offset += 500) {

@@ -7,8 +7,6 @@ import { useInterrupteur5h } from "../hooks/useEcheance";
 import { listStaff, ensureStaff, deleteStaff } from "../lib/staff";
 import { useIdentite } from "../components/Identite";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
 function fmtFr(d) {
@@ -91,16 +89,11 @@ function TaxesImpayees() {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
-  const [creds, setCreds] = useState({ account: "", key: "" });
   const [fs, setFs] = useState(null);
   const [masked, setMasked] = useState([]); // taxes masquées manuellement (Firestore)
   const [showMasked, setShowMasked] = useState(false);
 
   useEffect(() => {
-    setCreds({
-      account: window.localStorage.getItem(ACCOUNT_KEY) || "",
-      key: window.localStorage.getItem(KEY_KEY) || "",
-    });
     (async () => {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) return;
@@ -148,14 +141,11 @@ function TaxesImpayees() {
     });
   }
 
-  const load = useCallback(async (f, t, acc, key) => {
-    if (!acc || !key) { setStatus("Identifiants Hostaway manquants — configure-les sur la page Fiches."); return; }
+  const load = useCallback(async (f, t) => {
     setLoading(true);
     setStatus("Chargement…");
     try {
-      const res = await fetch(`/api/tourist-tax?from=${f}&to=${t}`, {
-        headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-      });
+      const res = await fetch(`/api/tourist-tax?from=${f}&to=${t}`);
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Erreur");
       setData(d);
@@ -169,8 +159,8 @@ function TaxesImpayees() {
   }, []);
 
   useEffect(() => {
-    if (creds.account && creds.key) load(from, to, creds.account, creds.key);
-  }, [from, to, creds, load]);
+    load(from, to);
+  }, [from, to, load]);
 
   const residences = Array.from(new Set((data?.items || []).map(i => i.residence))).sort((a, b) => a.localeCompare(b));
   const maskedKeys = new Set(masked.map(m => m.reservation).filter(Boolean));
@@ -228,7 +218,7 @@ function TaxesImpayees() {
             {residences.map(r => <option key={r} value={r}>{r}</option>)}
           </select>
         </div>
-        <button onClick={() => load(from, to, creds.account, creds.key)} disabled={loading} title="Actualiser" aria-label="Actualiser" className="tx-refresh">↻</button>
+        <button onClick={() => load(from, to)} disabled={loading} title="Actualiser" aria-label="Actualiser" className="tx-refresh">↻</button>
         <button className="primary" onClick={downloadCSV} disabled={!items.length}>Télécharger CSV</button>
         <button onClick={() => window.print()} disabled={!items.length}>Imprimer</button>
         <span className="status">{status}</span>
@@ -509,13 +499,8 @@ function CashCurrent({ fs, entries, unrecovered, recoveries, baseline, sumClient
   useEffect(() => {
     (async () => {
       try {
-        const acc = window.localStorage.getItem("hostaway_account") || "";
-        const key = window.localStorage.getItem("hostaway_api_key") || "";
-        if (!acc || !key) return;
         // Période large : du 10 juillet (départ fixe de l'onglet Taxes) à aujourd'hui
-        const res = await fetch(`/api/tourist-tax?from=2026-07-10&to=${today}`, {
-          headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-        });
+        const res = await fetch(`/api/tourist-tax?from=2026-07-10&to=${today}`);
         const d = await res.json();
         if (!res.ok) return;
         // On ne garde que Belleville avec une taxe due > 0 non entièrement réglée
@@ -556,12 +541,7 @@ function CashCurrent({ fs, entries, unrecovered, recoveries, baseline, sumClient
     if (q.trim().length < 2) { setSearchResults([]); return; }
     setSearching(true);
     try {
-      const acc = window.localStorage.getItem(ACCOUNT_KEY) || "";
-      const key = window.localStorage.getItem(KEY_KEY) || "";
-      if (!acc || !key) { setSearching(false); return; }
-      const res = await fetch(`/api/reservation-search?q=${encodeURIComponent(q.trim())}`, {
-        headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-      });
+      const res = await fetch(`/api/reservation-search?q=${encodeURIComponent(q.trim())}`);
       const d = await res.json();
       setSearchResults(res.ok ? (d.items || []) : []);
     } catch { setSearchResults([]); }
@@ -720,7 +700,7 @@ function CashCurrent({ fs, entries, unrecovered, recoveries, baseline, sumClient
                     ))}
                   </select>
                   {taxeClients.length === 0 && (
-                    <span className="tx-help" style={{ fontSize: 11, color: "var(--warn)" }}>Aucun client taxe Belleville chargé (vérifie les identifiants Hostaway sur Fiches, ou utilise « Autre client »).</span>
+                    <span className="tx-help" style={{ fontSize: 11, color: "var(--warn)" }}>Aucun client taxe Belleville chargé (Hostaway injoignable ? utilise « Autre client »).</span>
                   )}
                 </label>
               ) : clientMode === "recherche" ? (

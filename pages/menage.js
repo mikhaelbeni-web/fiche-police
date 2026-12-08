@@ -3,8 +3,6 @@ import { useState, useEffect, useCallback } from "react";
 import Head from "next/head";
 import { isDepartureMoved, isNoShowHidden } from "../lib/apartments";
 
-const KEY_KEY = "hostaway_api_key";
-const ACCOUNT_KEY = "hostaway_account";
 // Heures de départ annoncées par les clients (messagerie Hostaway, Gmail),
 // écrites chaque matin par la routine 9h. Doc ID = id Hostaway de la résa.
 const HEURES_COLLECTION = "heures_depart";
@@ -26,16 +24,9 @@ function Menage() {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
-  const [creds, setCreds] = useState({ account: "", key: "" });
   const [extraMenages, setExtraMenages] = useState([]);
   const [hiddenMenages, setHiddenMenages] = useState([]);
   const [heures, setHeures] = useState({});
-
-  useEffect(() => {
-    const a = window.localStorage.getItem(ACCOUNT_KEY) || "";
-    const k = window.localStorage.getItem(KEY_KEY) || "";
-    setCreds({ account: a, key: k });
-  }, []);
 
   // Ménages supplémentaires ajoutés depuis /linge (Firebase) — doivent apparaître
   // dans la liste opérationnelle du jour, pas seulement dans les coûts.
@@ -54,14 +45,11 @@ function Menage() {
     })();
   }, []);
 
-  const load = useCallback(async (f, t, acc, key) => {
-    if (!acc || !key) { setStatus("Identifiants Hostaway manquants — configure-les sur la page Fiches."); return; }
+  const load = useCallback(async (f, t) => {
     setLoading(true);
     setStatus("Chargement…");
     try {
-      const res = await fetch(`/api/departures?from=${f}&to=${t}`, {
-        headers: { "x-hostaway-account": acc, "x-hostaway-key": key },
-      });
+      const res = await fetch(`/api/departures?from=${f}&to=${t}`);
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Erreur");
       setData(d);
@@ -75,8 +63,8 @@ function Menage() {
   }, []);
 
   useEffect(() => {
-    if (creds.account && creds.key) load(from, to, creds.account, creds.key);
-  }, [from, to, creds, load]);
+    load(from, to);
+  }, [from, to, load]);
 
   const loadHeures = useCallback(async (f, t) => {
     try {
@@ -219,7 +207,7 @@ function Menage() {
           </select>
         </div>
 
-        <button onClick={() => { load(from, to, creds.account, creds.key); loadHeures(from, to); }} disabled={loading} title="Actualiser">↻</button>
+        <button onClick={() => { load(from, to); loadHeures(from, to); }} disabled={loading} title="Actualiser">↻</button>
         <button className="primary" onClick={downloadCSV} disabled={!shownTotal}>Télécharger CSV</button>
         <button onClick={() => window.print()} disabled={!shownTotal}>Imprimer</button>
 
