@@ -8,6 +8,7 @@ import Head from "next/head";
 import { RESIDENCES, QUESTIONS, emptyReport, today, yesterday, isLocked, hasAlert } from "../lib/shiftReport";
 import CodeModal from "../components/CodeModal";
 import { useCodeGate } from "../hooks/useCodeGate";
+import { useIdentite } from "../components/Identite";
 import { isFirebaseConfigured } from "../lib/firebaseApp";
 import { loadFs, makePrefetch } from "../lib/firestoreClient";
 
@@ -165,9 +166,19 @@ function Transition() {
 }
 
 // ---- Formulaire d'un rapport (édition ou lecture seule si verrouillé) ----
+// Connecté avec son code personnel : « Rédigé par » se remplit tout seul. Si une
+// autre personne avait déjà commencé le rapport du jour, son prénom est gardé et
+// celui de la personne connectée est ajouté (« Fatou, Karim »).
+function avecAuteur(author, nom) {
+  const noms = String(author || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (!nom || noms.includes(nom)) return noms.join(", ");
+  return [...noms, nom].join(", ");
+}
+
 function ReportForm({ report, onSave, locked }) {
   const [draft, setDraft] = useState(report);
   useEffect(() => { setDraft(report); }, [report]);
+  const { nom } = useIdentite();
 
   function setField(residence, key, value) {
     setDraft(d => ({
@@ -185,7 +196,10 @@ function ReportForm({ report, onSave, locked }) {
         </div>
       </div>
 
-      {!locked && (
+      {!locked && nom && (
+        <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Rédigé par <strong>{avecAuteur(draft.author, nom)}</strong></div>
+      )}
+      {!locked && !nom && (
         <div className="linen-form-row" style={{ marginBottom: 14 }}>
           <label>Rédigé par <input type="text" value={draft.author || ""} onChange={e => setDraft({ ...draft, author: e.target.value })} placeholder="Prénom" style={{ width: 180 }} /></label>
         </div>
@@ -223,7 +237,7 @@ function ReportForm({ report, onSave, locked }) {
       ))}
 
       {!locked && (
-        <button className="primary transition-save" onClick={() => onSave(draft)}>Enregistrer le rapport</button>
+        <button className="primary transition-save" onClick={() => onSave(nom ? { ...draft, author: avecAuteur(draft.author, nom) } : draft)}>Enregistrer le rapport</button>
       )}
     </>
   );
