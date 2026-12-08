@@ -596,7 +596,22 @@ body {
 }
 .main-nav-item:hover { color: #fff; background: rgba(255,255,255,.08); }
 .main-nav-item.active { color: #fff; border-bottom-color: #2ecc71; }
-.more-menu { position: relative; margin-left: auto; }
+.more-menu { position: relative; }
+/* Bloc de droite : accès admin (utilisateurs admin) + « Se déconnecter » (tout le monde) */
+.nav-session { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.nav-admin { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.nav-icon { flex: none; }
+.nav-logout:focus-visible, .nav-admin:focus-visible, .mobile-nav-logout:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px;
+}
+.nav-logout {
+  display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  font: inherit; font-size: 12px; font-weight: 600; color: #fff; cursor: pointer;
+  background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.3);
+  border-radius: 6px; padding: 5px 10px;
+}
+.nav-logout:hover { background: rgba(255,255,255,.2); }
+.nav-who { font-weight: 700; padding-right: 8px; border-right: 1px solid rgba(255,255,255,.35); }
 .more-btn { font-size: 12px; }
 .more-dropdown {
   position: absolute; right: 0; top: 100%; background: #fff;
@@ -1579,6 +1594,15 @@ body {
     flex: 1; min-width: 0; font-size: 16px; font-weight: 700;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  .mobile-nav-logout {
+    flex: none; min-height: var(--tap); padding: 0 12px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.1); color: #fff;
+    font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .mobile-nav-logout:active { background: rgba(255,255,255,.22); }
+  .mobile-nav-who { padding: 10px 16px; font-size: 14px; color: var(--muted); border-bottom: 1px solid #f0f2f5; }
+  .mobile-nav-who b { color: var(--ink); }
+  .mobile-nav-admin { font-weight: 700; color: var(--accent); gap: 8px; }
   .mobile-nav-overlay {
     display: block; position: fixed; inset: 0; z-index: 1100;
     background: rgba(15, 23, 42, .5);

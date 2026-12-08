@@ -34,8 +34,8 @@ test("bon code : cookie de 5 h et heure d'expiration renvoyée", async () => {
   const r = res();
   await auth(req({ method: "POST", body: { code: "4242" } }), r);
   assert.equal(r.statusCode, 200);
-  assert.match(r.headers["set-cookie"], /Max-Age=18000/);
-  assert.match(r.headers["set-cookie"], /HttpOnly/);
+  assert.match(String(r.headers["set-cookie"]), /Max-Age=18000/);
+  assert.match(String(r.headers["set-cookie"]), /HttpOnly/);
   assert.ok(r.body.expiresAt > Date.now() / 1000 + 4.9 * 3600);
 });
 

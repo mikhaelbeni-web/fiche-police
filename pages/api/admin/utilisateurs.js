@@ -1,6 +1,6 @@
 // pages/api/admin/utilisateurs.js
 // Espace admin > Utilisateurs (404 pour tout non-admin, comme toutes les routes /api/admin/*).
-//   GET                 -> { utilisateurs: [{ id, nom, enPoste, aUnCode, creeLe, codeChangeLe, majLe }] }
+//   GET                 -> { utilisateurs: [{ id, nom, enPoste, admin, aUnCode, creeLe, codeChangeLe, majLe }] }
 //   GET ?proposer=1     -> { code } : 6 chiffres libres, proposés pour un nouveau code
 //   POST { op, ... }    -> creer / modifier / supprimer (voir lib/utilisateurs.js)
 // Les codes ne sont jamais renvoyés : seule leur empreinte est stockée.
@@ -9,7 +9,7 @@ import { lireUtilisateurs, modifierUtilisateurs, proposerCode, vueAdmin } from "
 import { journaliser } from "../../../lib/journalStore";
 import { changementsEntre } from "../../../lib/journal";
 
-const CHAMPS = ["op", "id", "nom", "code", "enPoste", "valeur"];
+const CHAMPS = ["op", "id", "nom", "code", "enPoste", "admin"];
 
 export default async function handler(req, res) {
   if (!requireAdminApi(req, res)) return;

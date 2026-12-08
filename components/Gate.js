@@ -19,13 +19,14 @@ export default function Gate({ children }) {
   const [echeance, setEcheance] = useState(null);
   const [expiree, setExpiree] = useState(false);
   const [raison, setRaison] = useState("");
-  const [identite, setIdentite] = useState({ nom: null, personnelGere: false });
+  const [identite, setIdentite] = useState({ nom: null, personnelGere: false, admin: false });
 
   // À appeler AVANT de rendre les pages : elles lisent le prénom au montage.
   function appliquerIdentite(d) {
     const nom = d.nom || null;
     setIdentiteSession(nom);
-    setIdentite(prev => (prev.nom === nom && prev.personnelGere === Boolean(d.personnelGere)) ? prev : { nom, personnelGere: Boolean(d.personnelGere) });
+    const suivant = { nom, personnelGere: Boolean(d.personnelGere), admin: Boolean(d.admin) };
+    setIdentite(prev => (prev.nom === suivant.nom && prev.personnelGere === suivant.personnelGere && prev.admin === suivant.admin) ? prev : suivant);
   }
 
   function verrouiller(message) {

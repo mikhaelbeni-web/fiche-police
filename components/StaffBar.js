@@ -1,8 +1,8 @@
 // components/StaffBar.js
 // Barre d'identification légère ("qui es-tu ?") partagée entre les pages qui ont
 // besoin de savoir qui fait l'action (checklist, arrivées…). Voir lib/staff.js.
-// Connecté avec un code personnel : le prénom vient du code, rien à choisir ;
-// « Changer de personne » ferme la session pour que la suivante tape SON code.
+// Connecté avec un code personnel : le prénom vient du code, rien à choisir ni à
+// afficher ici (le prénom et « Se déconnecter » sont dans la barre du haut).
 // Dès que l'admin gère les utilisateurs, on ne peut plus ajouter/retirer un prénom ici.
 import { useState } from "react";
 import { useIdentite } from "./Identite";
@@ -10,18 +10,10 @@ import { useIdentite } from "./Identite";
 export default function StaffBar({ current, list, onPick, onAdd, onDelete, compact }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
-  const { nom, personnelGere, changerDePersonne } = useIdentite();
+  const { nom, personnelGere } = useIdentite();
   if (personnelGere) { onAdd = null; onDelete = null; }
 
-  if (nom) {
-    return (
-      <div className={`staffbar${compact ? " compact" : ""}`}>
-        <span className="staffbar-label">Connecté(e) :</span>
-        <span className="staff-chip current">{nom}</span>
-        <button className="staffbar-switch" onClick={changerDePersonne} title="Ferme la session : la personne suivante tape son propre code">Changer de personne</button>
-      </div>
-    );
-  }
+  if (nom) return null;
 
   if (!current) {
     return (

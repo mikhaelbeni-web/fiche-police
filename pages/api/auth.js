@@ -5,6 +5,8 @@
 // L'ancien code commun (variable ACCESS_CODE) est refusé dès qu'il existe un
 // utilisateur en poste. Il ne sert plus qu'en secours, si la liste des utilisateurs
 // est vide (premier démarrage, liste effacée), pour que l'admin puisse en recréer.
+// Un utilisateur marqué « Admin » reçoit en plus le cookie fp_admin (Espace admin ouvert,
+// codes de confirmation 2305 sautés côté page) : son code suffit pour tout.
 // Aucun code n'est envoyé au navigateur. La route pose un cookie de session signé
 // HMAC, valable 5 h après la saisie, jamais prolongé (voir lib/hostaway.js).
 //   POST { code }  -> vérifie le code, pose le cookie si correct
@@ -13,6 +15,7 @@
 
 import crypto from "crypto";
 import { makeSessionToken, accessCode, ACCESS_COOKIE, ACCESS_TTL_SECONDS } from "../../lib/hostaway";
+import { isAdminConfigured, isAdminRequest, makeAdminToken, adminCookieHeader, clearAdminCookieHeader } from "../../lib/adminAuth";
 import { lireUtilisateurs, trouverParCode, nomsEnPoste, identiteSession } from "../../lib/utilisateursStore";
 import { journaliser } from "../../lib/journalStore";
 
@@ -46,17 +49,21 @@ export default async function handler(req, res) {
     const id = await identiteSession(req);
     if (!id.valide) {
       // Cookie encore signé mais plus autorisé (utilisateur supprimé, ancien code commun) : on l'efface.
-      if (id.raison) res.setHeader("Set-Cookie", effacer);
+      if (id.raison) res.setHeader("Set-Cookie", [effacer, clearAdminCookieHeader()]);
       return res.status(200).json({ authenticated: false, raison: id.raison || null, serverNowMs: Date.now() });
     }
     let personnelGere = false;
     try { personnelGere = nomsEnPoste(await lireUtilisateurs()).length > 0; } catch { /* hors ligne */ }
-    return res.status(200).json({ authenticated: true, expiresAt: id.exp, nom: id.nom || null, personnelGere, serverNowMs: Date.now() });
+    // Admin = accès admin ouvert sur cette session (code d'un admin, ou mot de passe admin).
+    // Un rôle admin retiré prend effet à la prochaine connexion de la personne ;
+    // pour couper tout de suite, la retirer du poste (session fermée sous 2 min).
+    const admin = isAdminRequest(req);
+    return res.status(200).json({ authenticated: true, expiresAt: id.exp, nom: id.nom || null, personnelGere, admin, serverNowMs: Date.now() });
   }
 
   if (req.method === "DELETE") {
     await journaliser(req, { type: "deconnexion", collection: "session", docId: "" });
-    res.setHeader("Set-Cookie", effacer);
+    res.setHeader("Set-Cookie", [effacer, clearAdminCookieHeader()]);
     return res.status(200).json({ authenticated: false });
   }
 
@@ -83,14 +90,18 @@ export default async function handler(req, res) {
     }
     essais.delete(ip(req));
 
-    const { token, exp } = makeSessionToken(Date.now(), utilisateur ? utilisateur.id : "");
-    await journaliser(req, { type: "connexion", collection: "session", docId: "", uid: utilisateur ? utilisateur.id : null }, { nom: utilisateur ? utilisateur.nom : "" });
-    // Cookie 5 h, HttpOnly (invisible au JS), Secure, SameSite Lax
-    res.setHeader("Set-Cookie",
-      `${ACCESS_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${ACCESS_TTL_SECONDS}; HttpOnly; Secure; SameSite=Lax`
-    );
+    const now = Date.now();
+    const { token, exp } = makeSessionToken(now, utilisateur ? utilisateur.id : "");
+    const admin = Boolean(utilisateur && utilisateur.admin && isAdminConfigured());
+    await journaliser(req, { type: admin ? "connexion-admin" : "connexion", collection: "session", docId: "", uid: utilisateur ? utilisateur.id : null }, { nom: utilisateur ? utilisateur.nom : "" });
+    // Cookies 5 h, HttpOnly (invisibles au JS), Secure. Toute nouvelle connexion remplace
+    // l'accès admin précédent du poste : posé pour un admin, effacé pour les autres.
+    res.setHeader("Set-Cookie", [
+      `${ACCESS_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${ACCESS_TTL_SECONDS}; HttpOnly; Secure; SameSite=Lax`,
+      admin ? adminCookieHeader(makeAdminToken(now, utilisateur.id).token) : clearAdminCookieHeader(),
+    ]);
     return res.status(200).json({
-      authenticated: true, expiresAt: exp, serverNowMs: Date.now(),
+      authenticated: true, expiresAt: exp, serverNowMs: now, admin,
       nom: utilisateur ? utilisateur.nom : null,
       personnelGere: doc ? nomsEnPoste(doc).length > 0 : false,
     });

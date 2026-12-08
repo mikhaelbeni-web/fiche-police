@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RESIDENCE_LIBELLE, RESIDENCES, dateFr } from "../lib/stocks";
 import { getCurrentStaff } from "../lib/staff";
+import { useIdentite } from "./Identite";
 
 const LIBELLE_VERDICT = { plus: "Plus que prévu", moins: "Moins que prévu", conforme: "Conforme" };
 const PILL_VERDICT = { plus: "bad", moins: "warn", conforme: "ok" };
@@ -29,7 +30,10 @@ export default function StocksEtat({ etat, analyse, analyseErreur, admin, busy, 
   const [formProduit, setFormProduit] = useState(null);
   const [aConfirmer, setAConfirmer] = useState(null);
 
-  useEffect(() => { setPar(p => p || getCurrentStaff()); }, []);
+  // Connecté avec son code personnel : le prénom vient du code (le serveur signe de
+  // toute façon avec la session), pas de champ « Compté par » / « Reçu par ».
+  const { nom } = useIdentite();
+  useEffect(() => { setPar(p => nom || p || getCurrentStaff()); }, [nom]);
   useEffect(() => { setDateSaisie(aujourdhui); }, [aujourdhui]);
 
   const parResidence = r => produits.filter(p => p.residence === r);
@@ -71,7 +75,7 @@ export default function StocksEtat({ etat, analyse, analyseErreur, admin, busy, 
     if (ok) setFormProduit(null);
   }
 
-  const champPar = label => (
+  const champPar = label => nom ? null : (
     <label>{label} <input type="text" value={par} onChange={e => setPar(e.target.value)} maxLength={40} required /></label>
   );
   const champDate = admin ? <label>Date <input type="date" value={dateSaisie} max={aujourdhui} onChange={e => setDateSaisie(e.target.value)} /></label> : null;

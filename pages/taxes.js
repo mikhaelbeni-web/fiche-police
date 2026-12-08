@@ -620,6 +620,8 @@ function CashCurrent({ fs, entries, unrecovered, recoveries, baseline, sumClient
       )}
 
       <div className="linen-form">
+        {/* Connecté avec son code personnel : c'est lui/elle qui saisit, rien à choisir. */}
+        {!moi && (
         <div className={`linen-form-row recep-row${saisiPar ? "" : " a-remplir"}`}>
           <label className="t-strong">Réceptionniste (obligatoire)
             <select value={saisiPar} onChange={e => setSaisiPar(e.target.value)} disabled={Boolean(moi)}>
@@ -634,7 +636,8 @@ function CashCurrent({ fs, entries, unrecovered, recoveries, baseline, sumClient
                 {staffAdmin ? "✓ Édition liste active" : "Gérer la liste"}
               </button>}
         </div>
-        {staffAdmin && !personnelGere && (
+        )}
+        {staffAdmin && !personnelGere && !moi && (
           <div className="panel">
             <div className="panel-title">Réceptionnistes (liste partagée avec la Check-list)</div>
             <div className="panel-row">
@@ -926,7 +929,7 @@ function RecoverForm({ fs, unrecovered, totalEnCaisse, baseline, sumClient, sumE
         setStatus(`Récupération enregistrée : ${euros2(rec)} récupérés, ${euros2(left)} laissés en caisse.`);
         onDone();
       } catch (err) { setStatus("Erreur : " + err.message); }
-    });
+    }, "Valider cette récupération d’espèces ?");
   }
 
   return (

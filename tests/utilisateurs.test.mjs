@@ -142,7 +142,7 @@ test("parcours complet : l'admin crée, la personne entre avec son code seul, so
   assert.equal(r.statusCode, 200);
   assert.equal(r.body.nom, "Fatou");
   assert.equal(r.body.personnelGere, true);
-  assert.match(r.headers["set-cookie"], /Max-Age=18000/);
+  assert.match(String(r.headers["set-cookie"]), /Max-Age=18000/);
   const c = cookieDe(r);
 
   const g = res();
@@ -171,7 +171,7 @@ test("supprimer ou retirer du poste ferme la session de la personne", async () =
   let g = res();
   await auth(req({ cookies: [c] }), g);
   assert.equal(g.body.authenticated, false);
-  assert.match(g.headers["set-cookie"], /Max-Age=0/, "cookie effacé");
+  assert.match(String(g.headers["set-cookie"]), /Max-Age=0/, "cookie effacé");
   assert.equal((await entrer("777777")).statusCode, 401);
 
   await adminPost({ op: "modifier", id, enPoste: true });
@@ -233,5 +233,72 @@ test("verrou d'entrée : trop d'essais ratés depuis la même adresse → 429", 
 test("DELETE /api/auth : « Changer de personne » efface le cookie", async () => {
   const r = res();
   await auth(req({ method: "DELETE", cookies: [accessCookie()] }), r);
-  assert.match(r.headers["set-cookie"], /fp_session=;.*Max-Age=0/);
+  assert.match(String(r.headers["set-cookie"]), /fp_session=;.*Max-Age=0/);
+});
+
+// ---------- Utilisateur « Admin » : son code seul donne l'accès complet ----------
+
+test("admin : son code ouvre l'Espace admin sans mot de passe ; un non-admin n'y a pas accès", async () => {
+  reset();
+  await adminPost({ op: "creer", nom: "Mikhael", code: "135790", admin: true });
+  let r = await adminPost({ op: "creer", nom: "Fatou", code: "222222" });
+  assert.equal(r.body.utilisateurs.find(u => u.nom === "Mikhael").admin, true);
+  assert.equal(r.body.utilisateurs.find(u => u.nom === "Fatou").admin, false);
+
+  const lire = async cookies => { const x = res(); await adminRoute(req({ method: "GET", cookies }), x); return x.statusCode; };
+
+  r = await entrer("135790");
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.body.admin, true);
+  const sessMikhael = cookieDe(r);
+  const adminMikhael = `fp_admin=${encodeURIComponent(setCookieValue(r, "fp_admin"))}`;
+  assert.ok(setCookieValue(r, "fp_admin"), "cookie admin posé à la connexion");
+  assert.equal(await lire([sessMikhael, adminMikhael]), 200, "Espace admin ouvert avec le seul code");
+  let g = res();
+  await auth(req({ cookies: [sessMikhael, adminMikhael] }), g);
+  assert.equal(g.body.admin, true);
+
+  r = await entrer("222222");
+  assert.equal(r.body.admin, false);
+  assert.match(String(r.headers["set-cookie"]), /fp_admin=;.*Max-Age=0/, "la connexion d'un non-admin efface l'accès admin du poste");
+  const sessFatou = cookieDe(r);
+  assert.equal(await lire([sessFatou]), 404);
+  assert.equal(await lire([sessFatou, adminMikhael]), 404, "le cookie admin de Mikhael ne vaut pas avec la session de Fatou");
+  g = res();
+  await auth(req({ cookies: [sessFatou] }), g);
+  assert.equal(g.body.admin, false);
+
+  const d = res();
+  await auth(req({ method: "DELETE", cookies: [sessMikhael, adminMikhael] }), d);
+  assert.match(String(d.headers["set-cookie"]), /fp_admin=;.*Max-Age=0/, "Se déconnecter ferme aussi l'accès admin");
+});
+
+test("admin : la case se coche et se décoche ; le rôle compte à la connexion suivante", async () => {
+  reset();
+  await adminPost({ op: "creer", nom: "Mikhael", code: "135790" });
+  let r = await adminPost({ op: "creer", nom: "Karim", code: "246802" });
+  const id = r.body.utilisateurs.find(u => u.nom === "Karim").id;
+  assert.equal((await entrer("246802")).body.admin, false);
+  r = await adminPost({ op: "modifier", id, admin: true });
+  assert.equal(r.body.utilisateurs.find(u => u.id === id).admin, true);
+  assert.equal((await entrer("246802")).body.admin, true);
+  await adminPost({ op: "modifier", id, admin: false });
+  const e = await entrer("246802");
+  assert.equal(e.body.admin, false);
+  assert.match(String(e.headers["set-cookie"]), /fp_admin=;.*Max-Age=0/);
+});
+
+test("mot de passe admin (secours) : l'accès est lié à la session de la personne qui l'a tapé", async () => {
+  reset();
+  await adminPost({ op: "creer", nom: "Mikhael", code: "135790" });
+  await adminPost({ op: "creer", nom: "Fatou", code: "222222" });
+  const sessFatou = cookieDe(await entrer("222222"));
+  const sessMikhael = cookieDe(await entrer("135790"));
+  const lr = res();
+  await login(req({ method: "POST", cookies: [sessFatou], body: { password: ADMIN_PASSWORD } }), lr);
+  assert.equal(lr.statusCode, 200);
+  const adminFatou = `fp_admin=${encodeURIComponent(setCookieValue(lr, "fp_admin"))}`;
+  const lire = async cookies => { const x = res(); await adminRoute(req({ method: "GET", cookies }), x); return x.statusCode; };
+  assert.equal(await lire([sessFatou, adminFatou]), 200);
+  assert.equal(await lire([sessMikhael, adminFatou]), 404);
 });
