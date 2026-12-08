@@ -105,7 +105,7 @@ export default function Utilisateurs() {
           Seuls les utilisateurs <b>en poste</b> peuvent entrer et apparaissent dans les listes de prénoms.
         </p>
         <p className="admin-note">
-          <b>Admin</b> : son code donne l&apos;accès complet. L&apos;Espace admin s&apos;ouvre sans mot de passe (lien « 🔒 Admin »
+          <b>Admin</b> : son code donne l&apos;accès complet. L&apos;Espace admin s&apos;ouvre sans mot de passe (lien « Admin »
           en haut à droite) et le code 2305 ne lui est plus demandé. Le changement compte à sa prochaine connexion.
         </p>
 
@@ -138,7 +138,7 @@ export default function Utilisateurs() {
                     <label className="usr-poste">
                       <input type="checkbox" checked={Boolean(u.admin)} disabled={!!busy}
                         onChange={e => envoyer({ op: "modifier", id: u.id, admin: e.target.checked }, "admin:" + u.id)} />
-                      {u.admin ? "Admin" : "—"}
+                      Admin
                     </label>
                   </td>
                   <td>{ed

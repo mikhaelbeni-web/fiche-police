@@ -599,7 +599,11 @@ body {
 .more-menu { position: relative; }
 /* Bloc de droite : accès admin (utilisateurs admin) + « Se déconnecter » (tout le monde) */
 .nav-session { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
-.nav-admin { font-size: 12px; }
+.nav-admin { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.nav-icon { flex: none; }
+.nav-logout:focus-visible, .nav-admin:focus-visible, .mobile-nav-logout:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px;
+}
 .nav-logout {
   display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
   font: inherit; font-size: 12px; font-weight: 600; color: #fff; cursor: pointer;
@@ -1598,7 +1602,7 @@ body {
   .mobile-nav-logout:active { background: rgba(255,255,255,.22); }
   .mobile-nav-who { padding: 10px 16px; font-size: 14px; color: var(--muted); border-bottom: 1px solid #f0f2f5; }
   .mobile-nav-who b { color: var(--ink); }
-  .mobile-nav-admin { font-weight: 700; color: var(--accent); }
+  .mobile-nav-admin { font-weight: 700; color: var(--accent); gap: 8px; }
   .mobile-nav-overlay {
     display: block; position: fixed; inset: 0; z-index: 1100;
     background: rgba(15, 23, 42, .5);
