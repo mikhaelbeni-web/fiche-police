@@ -10,7 +10,8 @@
 // mesures de la même horloge de l'appareil, puis rapportées à l'heure du serveur) ; une
 // action antérieure à l'ouverture de la session en cours est notée « Non vérifié », avec
 // le prénom que le navigateur avait à ce moment-là comme simple déclaration.
-import { verifySession, sessionInfo, ACCESS_TTL_SECONDS } from "../../lib/hostaway";
+import { sessionInfo, ACCESS_TTL_SECONDS } from "../../lib/hostaway";
+import { sessionActive } from "../../lib/utilisateursStore";
 import { nettoyerEntree } from "../../lib/journal";
 import { journaliser } from "../../lib/journalStore";
 
@@ -24,7 +25,7 @@ function texteCourt(v) {
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ error: "Méthode non autorisée." }); }
-  if (!verifySession(req)) return res.status(401).json({ error: "Session terminée." });
+  if (!(await sessionActive(req))) return res.status(401).json({ error: "Session terminée." });
   let body = req.body;
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = {}; } }
   const brutes = Array.isArray(body && body.entrees) ? body.entrees.slice(0, 30) : [];

@@ -198,3 +198,19 @@ Onglet **Journal** de l'Espace admin (`components/admin/Journal.js`, route
   peut encore écrire directement dans la base sans passer par le logiciel (et donc sans
   journal), ou supprimer des entrées (repérées, mais perdues). Les fichiers envoyés vers
   Storage (Sécurité incendie) ne sont pas journalisés.
+
+## Connexions (alertes et déconnexion à distance, 9/12/2026)
+
+- Onglet « Connexions » (`components/admin/Connexions.js`, route `/api/admin/connexions`).
+- Chaque connexion par code personnel reçoit un numéro de session (`sid`, jeton
+  `v3.<exp>.<uid>.<sid>.<HMAC>`) enregistré sous `admin_prive/connexions/sessions/<sid>`
+  (chiffré, serveur seul). « Déconnecter » passe `revoquee` à vrai : `GET /api/auth`
+  (vérifié toutes les 2 min par le verrou) et toutes les routes `/api/*` (via
+  `sessionActive`) refusent alors ce cookie.
+- Alertes (`admin_prive/connexions/alertes`) : hors des horaires de la personne
+  (`plage` dans admin_prive/utilisateurs, défaut 7h-22h, plage de nuit possible),
+  appareil nouveau pour elle (cookie `fp_appareil`, 400 jours ; le premier appareil est
+  appris sans alerte), 5 codes faux à la suite depuis la même IP. Pastille sur le lien
+  « Admin » de la barre (`alertes` renvoyé par `GET /api/auth` aux admins).
+- Limite : le jeton Firebase déjà délivré à un appareil déconnecté n'est pas révoqué
+  (uid commun « reception-gate ») ; le verrou l'efface côté page.

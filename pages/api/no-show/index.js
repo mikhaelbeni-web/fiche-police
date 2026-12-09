@@ -9,7 +9,8 @@
 // (liste blanche et scopes de lecture lib/igloohome.js). Seule écriture : notre propre
 // résultat, chiffré, dans admin_prive (lib/adminStore.js).
 // Session ordinaire (code d'accès) exigée. La réponse ne contient jamais la valeur d'un code.
-import { verifySession, getAccessToken, fetchReservations } from "../../../lib/hostaway";
+import { getAccessToken, fetchReservations } from "../../../lib/hostaway";
+import { sessionActive } from "../../../lib/utilisateursStore";
 import { nukiFetch, isNukiConfigured, TYPE_CODE_CLAVIER } from "../../../lib/nuki";
 import { readActivity, isIgloohomeConfigured } from "../../../lib/igloohome";
 import { readDoc, writeDoc, isStoreConfigured } from "../../../lib/adminStore";
@@ -97,7 +98,7 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Lecture seule." });
   }
-  if (!verifySession(req)) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
+  if (!(await sessionActive(req))) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
 
   const date = req.query.date ? String(req.query.date) : hier();
   if (!DAY.test(date)) return res.status(400).json({ error: "Date attendue au format AAAA-MM-JJ." });
