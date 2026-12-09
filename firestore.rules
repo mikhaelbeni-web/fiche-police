@@ -1,0 +1,38 @@
+rules_version = '2';
+// Règles Firestore du projet beylev-linge (à coller dans Firebase Console >
+// Firestore Database > Règles, puis « Publier »). Seul le poste qui a saisi un
+// code d'accès valide (connexion Firebase « reception-gate », délivrée par
+// /api/auth?firebase=1, voir lib/firebaseAuth.js) lit et écrit. Le serveur
+// (lib/adminStore.js, lib/firebaseAdmin.js) passe par un compte de service,
+// qui n'est pas soumis à ces règles. Voir docs/securite-firestore.md.
+//
+// Collections réservées au serveur : jamais lues ni écrites par le navigateur.
+//   admin_prive (espace admin), cash_audit et cash_audit_meta (journal espèces).
+//
+// TRANSITION (9/12/2026) : les tâches planifiées (notes d'arrivée et heures de
+// départ à 8h56, réclamations à 8h47) écrivent encore SANS authentification.
+// Elles gardent le droit d'ÉCRIRE dans leur seule collection, jamais de LIRE :
+// rien ne peut plus être extrait de la base sans le code d'accès.
+// À retirer quand les tâches utiliseront le compte de service (docs/firestore-jeton.py).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function poste() { return request.auth != null && request.auth.uid == "reception-gate"; }
+    function serveurSeul(c) { return c in ["admin_prive", "cash_audit", "cash_audit_meta"]; }
+
+    match /{coll}/{rest=**} {
+      allow read, write: if poste() && !serveurSeul(coll);
+    }
+
+    // Tâches planifiées (transition) : écriture seule, champ source imposé.
+    match /notes_arrivees/{id} {
+      allow create, update: if request.resource.data.source == "routine-9h";
+    }
+    match /heures_depart/{id} {
+      allow create, update: if request.resource.data.source == "routine-9h";
+      allow delete: if resource.data.source == "routine-9h";
+    }
+    match /reclamations_gmail/{id} {
+      allow create: if id.matches("gmail_.*");
+    }
+  }
+}

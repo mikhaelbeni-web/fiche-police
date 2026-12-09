@@ -10,6 +10,14 @@ import { useState, useEffect } from "react";
 import { useEcheance, echeanceDepuisServeur } from "../hooks/useEcheance";
 import { IdentiteContext } from "./Identite";
 import { setIdentiteSession } from "../lib/staff";
+import { ensureFirebaseAuth, deconnecterFirebase } from "../lib/firebaseAuth";
+
+// Connexion Firebase avant d'afficher l'app (les règles Firestore l'exigent).
+// Ne bloque jamais plus de 8 s : en cas d'échec, l'app s'ouvre quand même.
+function connecterFirebase() {
+  const delai = new Promise(res => setTimeout(res, 8000));
+  return Promise.race([ensureFirebaseAuth().catch(e => console.error("Firebase Auth", e)), delai]);
+}
 
 export default function Gate({ children }) {
   const [state, setState] = useState("checking"); // checking | locked | unlocked
@@ -30,6 +38,7 @@ export default function Gate({ children }) {
   }
 
   function verrouiller(message) {
+    deconnecterFirebase();
     setEcheance(null); setCode(""); setErr(""); setRaison(message || ""); setState("locked");
   }
 
@@ -82,9 +91,13 @@ export default function Gate({ children }) {
     // d'anciennes versions avaient enregistrés dans ce navigateur.
     try { localStorage.removeItem("hostaway_api_key"); localStorage.removeItem("hostaway_account"); } catch { /* navigation privée */ }
     let alive = true;
+    // Lancée en parallèle de la vérification du cookie : sur un poste déjà
+    // connecté, la session Firebase est relue localement pendant ce temps.
+    const fb = connecterFirebase();
     fetch("/api/auth", { method: "GET", cache: "no-store" })
       .then(r => r.json())
-      .then(d => {
+      .then(async d => {
+        if (d.authenticated) await fb;
         if (!alive) return;
         if (d.authenticated) appliquerIdentite(d);
         else setRaison(d.raison || "");
@@ -107,6 +120,7 @@ export default function Gate({ children }) {
       });
       const d = await r.json();
       if (d.authenticated) {
+        await connecterFirebase();
         appliquerIdentite(d);
         setEcheance(echeanceDepuisServeur(d.expiresAt, d.serverNowMs));
         setExpiree(false); setRaison(""); setCode("");
