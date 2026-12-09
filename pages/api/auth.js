@@ -12,6 +12,9 @@
 //   POST { code }  -> vérifie le code, pose le cookie si correct
 //   GET            -> indique si la session est valide, quand elle expire, et qui est connecté
 //   DELETE         -> ferme la session (changement de personne au poste)
+//   GET ?firebase=1 -> idem, et si la session est valide, ajoute firebaseToken :
+//                      jeton Firebase Auth personnalisé (uid « reception-gate »)
+//                      qui ouvre Firestore et Storage selon firestore.rules.
 
 import crypto from "crypto";
 import { makeSessionToken, accessCode, ACCESS_COOKIE, ACCESS_TTL_SECONDS } from "../../lib/hostaway";
@@ -58,7 +61,20 @@ export default async function handler(req, res) {
     // Un rôle admin retiré prend effet à la prochaine connexion de la personne ;
     // pour couper tout de suite, la retirer du poste (session fermée sous 2 min).
     const admin = isAdminRequest(req);
-    return res.status(200).json({ authenticated: true, expiresAt: id.exp, nom: id.nom || null, personnelGere, admin, serverNowMs: Date.now() });
+    // Jeton Firebase Auth (uid « reception-gate ») : seule clé qui ouvre Firestore
+    // et Storage depuis le navigateur (firestore.rules). Délivré uniquement à une
+    // session valide. Import à la demande : le SDK admin ne ralentit pas le reste.
+    let firebaseToken;
+    if (req.query && req.query.firebase === "1") {
+      firebaseToken = null;
+      try {
+        const { mintAccessToken } = await import("../../lib/firebaseAdmin");
+        firebaseToken = await mintAccessToken();
+      } catch (e) {
+        console.error("mintAccessToken", e && e.message);
+      }
+    }
+    return res.status(200).json({ authenticated: true, expiresAt: id.exp, nom: id.nom || null, personnelGere, admin, firebaseToken, serverNowMs: Date.now() });
   }
 
   if (req.method === "DELETE") {

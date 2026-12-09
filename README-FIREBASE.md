@@ -21,22 +21,12 @@ Dans Vercel → Settings → Environment Variables, ajoute :
 
 Puis redéploie.
 
-## 3. Règles Firestore (sécurité)
-Comme l'app est déjà protégée par le code d'accès, tu peux commencer avec des règles
-simples. Dans Firestore → Règles :
-
-    rules_version = '2';
-    service cloud.firestore {
-      match /databases/{database}/documents {
-        match /{document=**} {
-          allow read, write: if true;
-        }
-      }
-    }
-
-⚠ Ces règles ouvrent la base à qui a l'URL. Pour renforcer plus tard : passer par
-Firebase Auth. Pour l'instant, l'accès reste limité par le fait que l'URL et le code
-188 ne sont pas publics.
+## 3. Règles Firestore et Storage (sécurité)
+Ne JAMAIS ouvrir la base à tous (`if true`) : la configuration Firebase est visible
+dans le navigateur, donc n'importe qui pourrait lire les données clients.
+Coller le contenu de `firestore.rules` (Firestore → Règles) et de `storage.rules`
+(Storage → Règles), puis « Publier ». Seul un poste qui a saisi un code valide
+reçoit la connexion Firebase « reception-gate ». Voir docs/securite-firestore.md.
 
 ## Collections créées automatiquement
 - `linen_stock/belleville` : stock de base
