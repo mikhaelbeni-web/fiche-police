@@ -9,7 +9,7 @@
 // est alors ignoré) ; avec l'ancien code commun, le prénom choisi dans la page, noté comme tel.
 // Session ordinaire (code d'accès). Rien n'est écrit chez Hostaway, Nuki ou igloohome :
 // seulement notre propre suivi, chiffré dans admin_prive/noshow-suivi, et le journal d'activité.
-import { verifySession } from "../../../lib/hostaway";
+import { sessionActive } from "../../../lib/utilisateursStore";
 import { readDoc, writeDoc, isStoreConfigured } from "../../../lib/adminStore";
 import { addDays } from "../../../lib/croisement";
 import { identiteSession } from "../../../lib/utilisateursStore";
@@ -22,7 +22,7 @@ const DOC_SUIVI = "noshow-suivi";
 const MAX_HISTORIQUE_RENVOYE = 500;
 
 export default async function handler(req, res) {
-  if (!verifySession(req)) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
+  if (!(await sessionActive(req))) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
   if (!isStoreConfigured()) return res.status(503).json({ error: "Stockage non configuré." });
   try {
     if (req.method === "GET") {
