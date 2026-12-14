@@ -3,7 +3,8 @@
 // commander, écart de consommation. Les réservations Hostaway (LECTURE SEULE) ne sont
 // lues que pour les articles avec une dose par personne et par réservation.
 // Tout le personnel (code d'accès). Identifiants Hostaway : ceux du poste.
-import { verifySession, getAccessToken, getListingMap, isActive, fetchReservations } from "../../lib/hostaway";
+import { getAccessToken, getListingMap, isActive, fetchReservations } from "../../lib/hostaway";
+import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
 import { lireStocks, jourParis } from "../../lib/stocksStore";
 import { analyserProduit, premiereDateDose, addDays, JOURS_PREVISION } from "../../lib/stocksConso";
@@ -47,7 +48,7 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Lecture seule." });
   }
-  if (!verifySession(req)) return res.status(401).json({ error: "Session terminée : ressaisis le code d'accès." });
+  if (!(await sessionActive(req))) return res.status(401).json({ error: "Session terminée : ressaisis le code d'accès." });
   res.setHeader("Cache-Control", "no-store");
   try {
     const etat = await lireStocks();

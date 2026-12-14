@@ -81,7 +81,12 @@ export default function Nav() {
   const containerRef = useRef(null);
   const measureRef = useRef(null);
   const sessionRef = useRef(null);
-  const { nom, admin, changerDePersonne } = useIdentite();
+  const { nom, admin, alertes, changerDePersonne } = useIdentite();
+  // Alertes de connexion non vues : pastille sur le lien Admin, qui mène droit à l'onglet.
+  const lienAdmin = alertes > 0 ? "/codes/admin?onglet=connexions" : "/codes/admin";
+  const pastille = alertes > 0
+    ? <span className="nav-pastille" role="status" aria-label={`${alertes} alerte${alertes > 1 ? "s" : ""} de connexion à voir`}>{alertes}</span>
+    : null;
   const compte = useSuiviCompte({ pilote: true });
   const nSuivi = compte ? compte.aFaire : 0;
   const current = router.pathname;
@@ -142,7 +147,7 @@ export default function Nav() {
     recompute();
     window.addEventListener("resize", recompute);
     return () => window.removeEventListener("resize", recompute);
-  }, [recompute, nom, admin]);
+  }, [recompute, nom, admin, alertes]);
 
   const visible = ALL_ITEMS.slice(0, visibleCount);
   const overflow = ALL_ITEMS.slice(visibleCount);
@@ -155,7 +160,7 @@ export default function Nav() {
       <button className="mobile-nav-btn" aria-expanded={sheet} aria-controls="mobile-nav-sheet"
         onClick={() => setSheet(true)}>
         <span className="mobile-nav-burger" aria-hidden="true"><i /><i /><i /></span>
-        Menu
+        Menu{pastille}
         <Pastille compte={compte} /><PastilleTexte compte={compte} />
       </button>
       <span className="mobile-nav-title">{currentLabel}</span>
@@ -172,9 +177,9 @@ export default function Nav() {
           </div>
           {nom && <div className="mobile-nav-who">Connecté(e) : <b>{nom}</b></div>}
           {admin && (
-            <Link href="/codes/admin" onClick={() => setSheet(false)}
+            <Link href={lienAdmin} onClick={() => setSheet(false)}
               className={`mobile-nav-link mobile-nav-admin${current.startsWith("/codes/admin") ? " active" : ""}`}>
-              <IconeCadenas /> Espace admin
+              <IconeCadenas /> Espace admin{pastille}
             </Link>
           )}
           {ALL_ITEMS.map(m => (
@@ -227,8 +232,8 @@ export default function Nav() {
       )}
       <div className="nav-session" ref={sessionRef}>
         {admin && (
-          <Link href="/codes/admin" className={`main-nav-item nav-admin${current.startsWith("/codes/admin") ? " active" : ""}`}>
-            <IconeCadenas /> Admin
+          <Link href={lienAdmin} className={`main-nav-item nav-admin${current.startsWith("/codes/admin") ? " active" : ""}`}>
+            <IconeCadenas /> Admin{pastille}
           </Link>
         )}
         <button className="nav-logout" onClick={changerDePersonne}

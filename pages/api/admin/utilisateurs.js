@@ -9,7 +9,7 @@ import { lireUtilisateurs, modifierUtilisateurs, proposerCode, vueAdmin } from "
 import { journaliser } from "../../../lib/journalStore";
 import { changementsEntre } from "../../../lib/journal";
 
-const CHAMPS = ["op", "id", "nom", "code", "enPoste", "admin"];
+const CHAMPS = ["op", "id", "nom", "code", "enPoste", "admin", "plage"];
 
 export default async function handler(req, res) {
   if (!requireAdminApi(req, res)) return;

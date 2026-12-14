@@ -27,14 +27,17 @@ export default function Gate({ children }) {
   const [echeance, setEcheance] = useState(null);
   const [expiree, setExpiree] = useState(false);
   const [raison, setRaison] = useState("");
-  const [identite, setIdentite] = useState({ nom: null, personnelGere: false, admin: false });
+  const [identite, setIdentite] = useState({ nom: null, personnelGere: false, admin: false, alertes: 0 });
 
   // À appeler AVANT de rendre les pages : elles lisent le prénom au montage.
   function appliquerIdentite(d) {
     const nom = d.nom || null;
     setIdentiteSession(nom);
-    const suivant = { nom, personnelGere: Boolean(d.personnelGere), admin: Boolean(d.admin) };
-    setIdentite(prev => (prev.nom === suivant.nom && prev.personnelGere === suivant.personnelGere && prev.admin === suivant.admin) ? prev : suivant);
+    // alertes : connexions inhabituelles non vues (admin seulement ; absent = inchangé).
+    setIdentite(prev => {
+      const suivant = { nom, personnelGere: Boolean(d.personnelGere), admin: Boolean(d.admin), alertes: d.admin ? (Number.isFinite(d.alertes) ? d.alertes : prev.alertes) : 0 };
+      return (prev.nom === suivant.nom && prev.personnelGere === suivant.personnelGere && prev.admin === suivant.admin && prev.alertes === suivant.alertes) ? prev : suivant;
+    });
   }
 
   function verrouiller(message) {

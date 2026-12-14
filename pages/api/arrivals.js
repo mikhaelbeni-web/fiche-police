@@ -3,7 +3,8 @@
 // Même logique que departures.js (résolution multi-unit, statuts confirmés uniquement),
 // mais filtrée sur la date d'ARRIVÉE plutôt que de départ.
 
-import { verifySession, getAccessToken, getListingMap, isActive, fetchReservations } from "../../lib/hostaway";
+import { getAccessToken, getListingMap, isActive, fetchReservations } from "../../lib/hostaway";
+import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
 import { otaOf } from "../../lib/ota";
 
@@ -63,7 +64,7 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Lecture seule." });
   }
-  if (!verifySession(req)) {
+  if (!(await sessionActive(req))) {
     return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
   }
 
