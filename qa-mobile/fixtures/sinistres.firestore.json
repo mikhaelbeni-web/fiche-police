@@ -704,24 +704,24 @@
     {
      "id": "regroupe_gmail_fake0012",
      "le": "2026-11-08T06:00:00.000Z",
-     "par": "",
+     "par": "Automatique",
      "canal": "airbnb",
      "sens": "client",
      "type": "regroupement",
      "auto": true,
      "source": "regroupement",
-     "texte": "Autre réclamation du même client, reçue le 05/11, regroupée dans ce dossier : Rappel Airbnb : le chauffage ne suffit toujours pas, la cliente demande un geste."
+     "texte": "Réclamation du jeu. 05/11 regroupée ici (même client) : Rappel Airbnb : le chauffage ne suffit toujours pas, la cliente demande un geste."
     },
     {
      "id": "regroupe_gmail_fake0013",
      "le": "2026-11-08T06:00:00.000Z",
-     "par": "",
+     "par": "Automatique",
      "canal": "airbnb",
      "sens": "interne",
      "type": "regroupement",
      "auto": true,
      "source": "regroupement",
-     "texte": "Autre réclamation du même client, reçue le 07/11, regroupée dans ce dossier : Message transféré par Airbnb, même problème de chauffage."
+     "texte": "Réclamation du sam. 07/11 regroupée ici (même client) : Message transféré par Airbnb, même problème de chauffage."
     }
    ],
    "etape": {

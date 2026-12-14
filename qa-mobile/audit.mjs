@@ -152,9 +152,12 @@ function measure() {
 }
 
 // Recouvrement : on centre chaque élément à l'écran et on regarde qui est dessus.
+// Les zones qui défilent (fiche, feuille du téléphone) reprennent ensuite leur position d'avant :
+// la capture montre l'écran tel que les étapes l'ont laissé.
 async function coveredCheck(page) {
   return page.evaluate(async () => {
     const out = [];
+    const positions = Array.from(document.querySelectorAll("*")).filter(e => e.scrollTop || e.scrollLeft).map(e => [e, e.scrollTop, e.scrollLeft]);
     const els = Array.from(document.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, [role=button]"))
       .filter(el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && !el.closest(".main-nav-measure"); });
     for (const el of els.slice(0, 250)) {
@@ -168,6 +171,8 @@ async function coveredCheck(page) {
         out.push({ sel: d(el) + " « " + (el.innerText || el.value || el.placeholder || "").trim().slice(0, 30) + " »", by: d(hit) });
       }
     }
+    for (const e of document.querySelectorAll("*")) { if (e.scrollTop) e.scrollTop = 0; if (e.scrollLeft) e.scrollLeft = 0; }
+    for (const [e, t, l] of positions) { e.scrollTop = t; e.scrollLeft = l; }
     window.scrollTo(0, 0);
     return out;
   });

@@ -142,7 +142,8 @@ test("entrée de regroupement : détectée automatiquement, chiffres masqués", 
   assert.equal(calme.type, "regroupement");
   assert.equal(calme.sens, "interne");
   assert.equal(calme.canal, "airbnb");
-  assert.match(calme.texte, /^Autre réclamation du même client, reçue le .*05\/12.*, regroupée dans ce dossier : Code •••• refusé, chauffage en panne, 40 € demandés$/);
+  assert.equal(calme.par, "Automatique");
+  assert.match(calme.texte, /^Réclamation du .*05\/12.* regroupée ici \(même client\) : Code •••• refusé, chauffage en panne, 40 € demandés$/);
   assert.equal(s.entreeRegroupement(m, { urgent: true, maintenant: MAINTENANT }).sens, "client");
   assert.equal(s.entreeRegroupement({ id: "g", plateforme: "inconnue" }, { maintenant: MAINTENANT }).canal, "mail");
 });
