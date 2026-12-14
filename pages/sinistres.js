@@ -24,9 +24,9 @@ import ChampsEtape, { etapeInitiale, erreursEtape } from "../components/suivi/Ch
 import {
   GROUPES, ISSUE_LABEL, ATTENTE_TEXTE, aujourdhui, groupeDossier, comparerDossiers, chiffresSuivi, dateEffective,
   ecartJours, dateCourte, jourDe, quandTexte, trierJournal, extrait, sansAccents, nouvelleEntree, debutDossier,
-  etapeAffichee,
+  etapeAffichee, rattachesParPrincipal, idsRattaches,
 } from "../lib/suivi";
-import { patchClore, patchAnnulerCloture, texteCloture } from "../lib/suiviEcriture";
+import { patchClore, patchAnnulerCloture, texteCloture, patchSeparer, patchAnnulerSeparer } from "../lib/suiviEcriture";
 import { declencherSync, signalerMajSuivi } from "../lib/suiviClient";
 
 const DELETE_PASSWORD = process.env.NEXT_PUBLIC_DELETE_PASSWORD || "2305";
@@ -151,7 +151,7 @@ function Sinistres() {
 
   // Écriture dans un dossier : renvoie true, ou le message d'erreur (affiché dans le formulaire).
   function ecrireDans(kind, id) {
-    return async function ecrire(patch, { msg = "Enregistré.", annuler = null } = {}) {
+    return async function ecrire(patch, { msg = "Enregistré.", annuler = null, msgAnnule = "Annulé : le dossier est rouvert comme avant." } = {}) {
       try {
         await fs.updateDoc(fs.doc(fs.db, COLL[kind], id), patch);
       } catch (err) {
@@ -161,7 +161,7 @@ function Sinistres() {
       signalerMaj();
       notify(msg, "ok", annuler ? async () => {
         setToast(null);
-        const r = await ecrireDans(kind, id)(annuler, { msg: "Annulé : le dossier est rouvert comme avant." });
+        const r = await ecrireDans(kind, id)(annuler, { msg: msgAnnule });
         if (r !== true) notify(r, "bad");
       } : null);
       return true;
@@ -187,6 +187,21 @@ function Sinistres() {
     if (res !== true) notify(res, "bad");
   }
 
+  // Réclamation regroupée par erreur avec le dossier d'un même client : elle redevient un dossier
+  // à part, avec sa date de suivi d'avant, et ne sera plus jamais regroupée automatiquement.
+  async function separer(principal, m) {
+    const entree = nouvelleEntree({
+      type: "separation", canal: "interne", par, sens: "interne",
+      texte: "Séparée du dossier où elle avait été regroupée automatiquement (même client) : suivie à part.",
+    });
+    const res = await ecrireDans("gmail", m.id)(patchSeparer({ doc: m, entree, par, today }, fs.fv), {
+      msg: "Réclamation séparée : elle redevient un dossier à part.",
+      msgAnnule: "Annulé : la réclamation est de nouveau regroupée.",
+      annuler: patchAnnulerSeparer({ doc: m, principalId: principal.id, entree, today }, fs.fv),
+    });
+    if (res !== true) notify(res, "bad");
+  }
+
   function supprimerSinistre(s) {
     if (!confirm(`Supprimer le dossier de ${s.client} (${s.motif}) ? Cette action est définitive.`)) return;
     requestCode(async () => {
@@ -201,17 +216,23 @@ function Sinistres() {
   }
 
   // ---- Liste ----
+  // Les réclamations d'un même client rattachées à un dossier principal (regroupement fait par
+  // l'automatisme, lib/suivi.js) n'ont pas de ligne à elles : elles vivent dans sa fiche.
+  const rattaches = useMemo(() => rattachesParPrincipal(reclamations), [reclamations]);
+  const membresIds = useMemo(() => idsRattaches(rattaches), [rattaches]);
+  const estRattachee = useCallback(r => membresIds.has(r.id), [membresIds]);
   const dossiers = useMemo(() => [
-    ...reclamations.map(doc => ({ kind: "gmail", doc })),
-    ...sinistres.map(doc => ({ kind: "sinistre", doc })),
+    ...reclamations.filter(doc => !estRattachee(doc)).map(doc => ({ kind: "gmail", doc, membres: rattaches.get(doc.id) || [] })),
+    ...sinistres.map(doc => ({ kind: "sinistre", doc, membres: [] })),
   ].map(x => ({
     ...x,
     key: `${x.kind}:${x.doc.id}`,
     g: groupeDossier(x.doc, x.kind, today),
     canal: canalDossier(x.kind, x.doc),
     search: sansAccents([x.doc.client, x.doc.logement, x.doc.residence, x.doc.appartement, x.doc.reservation,
-      x.doc.resume, x.doc.motif, x.doc.motifSuggere, x.doc.note, x.doc.etape && x.doc.etape.quoi].join(" ")),
-  })), [reclamations, sinistres, today]);
+      x.doc.resume, x.doc.motif, x.doc.motifSuggere, x.doc.note, x.doc.etape && x.doc.etape.quoi,
+      ...x.membres.map(m => m.resume)].join(" ")),
+  })), [reclamations, sinistres, today, rattaches, estRattachee]);
 
   const chiffres = useMemo(() => chiffresSuivi(dossiers, today), [dossiers, today]);
   const canalOk = it => canal === "tous" || it.canal === canal || (canal === "autre" && !PLATEFORMES.some(p => p.value === it.canal));
@@ -223,9 +244,14 @@ function Sinistres() {
   const nbOuverts = dossiers.filter(it => it.g !== "clos").length;
   const nomMois = new Date(today + "T12:00:00").toLocaleDateString("fr-FR", { month: "long" });
 
-  const selDoc = sel && sel.kind !== "new"
+  const selBrut = sel && sel.kind !== "new"
     ? (sel.kind === "gmail" ? reclamations.find(r => r.id === sel.id) : sinistres.find(s => s.id === sel.id))
     : null;
+  // Lien vers une réclamation rattachée (Check-list, ancien lien) : on ouvre son dossier principal.
+  const selDoc = selBrut && sel.kind === "gmail" && estRattachee(selBrut)
+    ? reclamations.find(r => r.id === selBrut.rattacheA)
+    : selBrut;
+  const selMembres = selDoc && sel.kind === "gmail" ? (rattaches.get(selDoc.id) || []) : [];
 
   if (!ready) return <div className="menage-page"><div className="recap"><div className="empty-state">Chargement…</div></div></div>;
   if (!configured) {
@@ -241,7 +267,7 @@ function Sinistres() {
   }
 
   const ligne = it => (
-    <LigneDossier key={it.key} it={it} today={today} selected={!!sel && sel.kind === it.kind && sel.id === it.doc.id}
+    <LigneDossier key={it.key} it={it} today={today} selected={!!selDoc && sel.kind === it.kind && selDoc.id === it.doc.id}
       onOpen={() => ouvrir({ kind: it.kind, id: it.doc.id })} />
   );
 
@@ -332,6 +358,7 @@ function Sinistres() {
                 {sel.kind !== "new" && selDoc && (
                   <FicheDossier key={`${sel.kind}:${selDoc.id}`} kind={sel.kind} doc={selDoc} today={today} par={par} fv={fs.fv}
                     ecrire={ecrireDans(sel.kind, selDoc.id)}
+                    membres={selMembres} onSeparer={m => separer(selDoc, m)}
                     onPasUneReclamation={sel.kind === "gmail" ? () => pasUneReclamation(selDoc) : null}
                     infos={sel.kind === "gmail" ? (
                       <ReclamationInfos key={selDoc.id} r={selDoc}
@@ -374,7 +401,8 @@ function SyncStatut({ sync, onForcer }) {
   else {
     const r = sync.resultat || {};
     const nb = !sync.saute && r.entrees ? ` · ${r.entrees} nouveau${r.entrees > 1 ? "x" : ""} message${r.entrees > 1 ? "s" : ""} ajouté${r.entrees > 1 ? "s" : ""} aux journaux` : "";
-    txt = `Messages Hostaway lus à ${heureCourte(sync.derniere)}${nb}.`;
+    const rg = !sync.saute && r.regroupes ? ` · ${r.regroupes} réclamation${r.regroupes > 1 ? "s" : ""} regroupée${r.regroupes > 1 ? "s" : ""} avec le dossier du même client` : "";
+    txt = `Messages Hostaway lus à ${heureCourte(sync.derniere)}${nb}${rg}.`;
     if (r.erreurs && r.erreurs.length) txt += ` ${r.erreurs[0]}`;
   }
   return (
@@ -420,10 +448,11 @@ function LigneDossier({ it, today, selected, onOpen }) {
   }
   const lieu = kind === "gmail" ? doc.logement : [doc.residence, doc.appartement].filter(Boolean).join(" ");
   const etat = badgeEtat(doc, kind, today).txt;
+  const nb = it.membres && it.membres.length ? it.membres.length + 1 : 0;
   return (
     <button type="button" className={`sv-row g-${g} ${selected ? "sel" : ""}`} onClick={onOpen} aria-current={selected || undefined}
-      aria-label={`${doc.client || "Client inconnu"}, ${etat}. ${suite}`}>
-      <span className="sv-r-who"><b>{doc.client || "Client inconnu"}</b><span className="sv-r-meta">{[lieu, plateformeLabel(it.canal)].filter(Boolean).map(x => ` · ${x}`).join("")}</span></span>
+      aria-label={`${doc.client || "Client inconnu"}${nb ? `, ${nb} réclamations regroupées` : ""}, ${etat}. ${suite}`}>
+      <span className="sv-r-who"><b>{doc.client || "Client inconnu"}</b>{nb > 0 && <span className="sx-b info sv-r-nb">{nb} réclamations</span>}<span className="sv-r-meta">{[lieu, plateformeLabel(it.canal)].filter(Boolean).map(x => ` · ${x}`).join("")}</span></span>
       {/* En rouge dès que la date est passée, quel que soit le groupe : c'est ce que compte
           le chiffre « en retard » du haut de page et de la pastille du menu. */}
       <span className={`sv-r-when g-${g}${g !== "clos" && g !== "plus_tard" && retard > 0 ? " late" : ""}`}>{quand}</span>

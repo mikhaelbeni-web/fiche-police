@@ -4,6 +4,7 @@
  { "name": "recherche", "steps": [ { "fill": ".sx-search input", "value": "lantiez" } ] },
  { "name": "fiche-message", "steps": [ { "click": ".sv-row.g-message >> nth=0" } ] },
  { "name": "fiche-nouveau", "steps": [ { "click": ".sv-row.g-nouveau >> nth=0" } ] },
+ { "name": "fiche-regroupee", "steps": [ { "fill": ".sx-search input", "value": "testard" }, { "click": ".sv-row >> nth=0" }, { "click": ".sv-groupe > summary" } ] },
  { "name": "fiche-retard-relances", "steps": [ { "fill": ".sx-search input", "value": "isabelle" }, { "click": ".sv-row >> nth=0" } ] },
  { "name": "fiche-noter", "steps": [ { "click": ".sv-row.g-aujourdhui >> nth=0" }, { "click": ".sv-tabs button >> text=Noter un échange" } ] },
  { "name": "fiche-noter-erreurs", "steps": [ { "click": ".sv-row.g-aujourdhui >> nth=0" }, { "click": ".sv-tabs button >> text=Noter un échange" }, { "click": ".sv-form .sx-foot button.pri" } ] },

@@ -8,8 +8,9 @@
 import { useState, useRef } from "react";
 import {
   TYPES_ECHANGE, CANAUX, ISSUES, ISSUE_LABEL, VERIFS, VERIF_VALEURS, MAX_RELANCES, ATTENTE_TEXTE, ETAPES_GENERIQUES,
-  ETAPE_PREMIERE_REPONSE, groupeDossier, dateEffective, quandTexte, ecartJours, dateCourte, jourDe, trierJournal,
-  relancesSansReponse, nouvelleEntree, texteRelance, extrait, canalHostaway, debutDossier, etapeAffichee,
+  ETAPE_PREMIERE_REPONSE, JOURS_REGROUPEMENT, groupeDossier, dateEffective, quandTexte, ecartJours, dateCourte, jourDe,
+  trierJournal, fusionnerJournal, relancesSansReponse, nouvelleEntree, texteRelance, extrait, canalHostaway, debutDossier,
+  etapeAffichee,
 } from "../../lib/suivi";
 import {
   patchNoter, patchReplanifier, patchVu, patchClore, patchAnnulerCloture, patchLier, texteCloture, texteEtape,
@@ -412,15 +413,52 @@ function LienHostaway({ kind, doc, par, ecrire }) {
   );
 }
 
+// ---------- Réclamations regroupées dans ce dossier ----------
+// Les autres réclamations du même client (regroupées par l'automatisme) : leur mail, et
+// « Séparer » si ce n'est pas le même client ou le même problème.
+function Regroupees({ doc, membres, onSeparer }) {
+  const n = membres.length;
+  const s = n > 1 ? "s" : "";
+  return (
+    <details className="sv-groupe">
+      <summary>{n} autre{s} réclamation{s} du même client regroupée{s} dans ce dossier</summary>
+      <p className="sx-hint">
+        Même prénom, même résidence, reçues à moins de {JOURS_REGROUPEMENT} jours d&apos;écart. Si ce n&apos;est pas le même
+        client ou le même problème, sépare-la : elle redevient un dossier à part.
+      </p>
+      <ul className="sv-groupe-l">
+        {membres.map(m => (
+          <li key={m.id}>
+            <div className="sv-groupe-h">
+              Reçue le {fmtFr(m.dateRecu)} · {plateformeLabel(m.plateforme || "autre")}
+              {m.client && m.client !== doc.client ? ` · ${m.client}` : ""}
+            </div>
+            {m.resume && <div className="sv-groupe-t">{extrait(m.resume, 220)}</div>}
+            <div className="sv-groupe-a">
+              {m.gmailUrl && <a className="sx-linkbtn" href={m.gmailUrl} target="_blank" rel="noreferrer">Ouvrir le mail ↗</a>}
+              {onSeparer && <button type="button" className="sx-btn" onClick={() => onSeparer(m)}>Séparer</button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 // ---------- Fiche ----------
-export default function FicheDossier({ kind, doc, today, par, fv, ecrire, infos, onPasUneReclamation }) {
+// membres : autres réclamations du même client rattachées à ce dossier (leur journal est
+// affiché avec le sien ; tout ce qui est noté ici s'écrit dans ce dossier).
+export default function FicheDossier({ kind, doc, today, par, fv, ecrire, infos, onPasUneReclamation, membres = [], onSeparer }) {
   const [onglet, setOnglet] = useState("journal");
   const [replan, setReplan] = useState(false);
   const [issueInit, setIssueInit] = useState("");
   const [errVu, setErrVu] = useState("");
   const b = badgeEtat(doc, kind, today);
   const clos = b.g === "clos" || Boolean(doc.clos);
-  const journal = Array.isArray(doc.journal) ? doc.journal : [];
+  const propre = Array.isArray(doc.journal) ? doc.journal : [];
+  const journal = membres.length
+    ? fusionnerJournal(propre, membres.flatMap(m => (Array.isArray(m.journal) ? m.journal : [])))
+    : propre;
   const canal = canalDossier(kind, doc);
   const debut = debutDossier(doc, kind);
   const dernierMsg = trierJournal(journal).filter(e => e.auto && e.sens === "client").pop();
@@ -450,6 +488,7 @@ export default function FicheDossier({ kind, doc, today, par, fv, ecrire, infos,
         <span className={`sx-b ${canal === "direct" ? "vi" : "info"}`}>{plateformeLabel(canal)}</span>
         <span className="sx-b gr">{kind === "gmail" ? "Gmail" : "Saisi à la main"}</span>
         {kind === "gmail" && doc.type && <span className="sx-b gr">{typeLabel(doc.type)}</span>}
+        {membres.length > 0 && <span className="sx-b info">{membres.length + 1} réclamations</span>}
       </div>
       <h2 className="sx-d-title">{doc.client || "Client inconnu"}</h2>
       <div className="sx-d-meta">
@@ -465,6 +504,7 @@ export default function FicheDossier({ kind, doc, today, par, fv, ecrire, infos,
           {doc.citation && <p className="sx-d-quote">« {doc.citation} »</p>}
           {doc.montantDemande != null && <p className="sx-d-amt">Montant demandé : <b>{euros(doc.montantDemande)}</b></p>}
           {doc.gmailUrl && <a href={doc.gmailUrl} target="_blank" rel="noreferrer" className="sx-linkbtn">Ouvrir le mail ↗</a>}
+          {membres.length > 0 && <Regroupees doc={doc} membres={membres} onSeparer={onSeparer} />}
         </>
       ) : (
         <>

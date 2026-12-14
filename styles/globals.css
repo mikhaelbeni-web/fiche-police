@@ -2873,6 +2873,23 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
   .sv-infos > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); }
   .sv-infos[open] > summary { margin-bottom: -6px; }
 
+  /* Réclamations d'un même client regroupées dans un dossier */
+  .sv-r-nb { margin-left: 8px; vertical-align: 1px; }
+  .sv-groupe { margin: 10px 0 4px; border: 1px solid var(--border); border-radius: 10px; background: #f8fafc; }
+  .sv-groupe > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); border-radius: 10px; }
+  .sv-groupe > summary::-webkit-details-marker { display: none; }
+  .sv-groupe > summary::before { content: "›"; flex: none; display: inline-block; width: 12px; font-size: 18px; line-height: 1; color: var(--muted); transition: transform .15s; }
+  .sv-groupe[open] > summary::before { transform: rotate(90deg); }
+  .sv-groupe > summary:hover { background: #eef2f6; }
+  .sv-groupe > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sv-groupe > .sx-hint { margin: 0 12px 8px; }
+  .sv-groupe-l { list-style: none; margin: 0; padding: 0 12px 4px; }
+  .sv-groupe-l > li { padding: 10px 0; border-top: 1px solid var(--border); }
+  .sv-groupe-h { font-size: 12.5px; font-weight: 700; color: #3d4652; overflow-wrap: anywhere; }
+  .sv-groupe-t { margin-top: 3px; font-size: 13.5px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+  .sv-groupe-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 6px; }
+  @media (prefers-reduced-motion: reduce) { .sv-groupe > summary::before { transition: none; } }
+
   /* Ligne de la Check-list : suivis clients du jour */
   .sv-jour { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 10px 14px; min-height: 48px; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-bg); color: #5c3a00; font-size: 14px; text-decoration: none; }
   .sv-jour.late { border-color: var(--bad-line); background: var(--bad-bg); color: #7f1d1d; }
