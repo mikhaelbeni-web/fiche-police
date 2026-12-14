@@ -675,6 +675,104 @@
    "traitePar": "",
    "suiviLe": "2026-11-08",
    "aConfirmer": true
+  },
+  "gmail_fake0011": {
+   "logement": "Villiers – Studio 3",
+   "plateforme": "airbnb",
+   "source": "routine-gmail",
+   "type": "plainte",
+   "threadId": "fake0011",
+   "gmailUrl": "https://mail.example.com/mail/u/0/#inbox/fake0011",
+   "dateRecu": "2026-11-02",
+   "client": "Léonie Testard",
+   "reservation": "HMFAKE0011",
+   "resume": "Chauffage faible dans le studio, demande un radiateur d'appoint.",
+   "detectedAt": "2026-11-02T06:00:00.000Z",
+   "traite": true,
+   "traiteLe": "2026-11-02T10:00:00.000Z",
+   "traitePar": "Léa",
+   "journal": [
+    {
+     "id": "m_qa1101",
+     "le": "2026-11-02T10:00:00.000Z",
+     "par": "Léa",
+     "canal": "airbnb",
+     "sens": "nous",
+     "type": "reponse",
+     "texte": "Radiateur d'appoint déposé, technicien demandé."
+    },
+    {
+     "id": "regroupe_gmail_fake0012",
+     "le": "2026-11-08T06:00:00.000Z",
+     "par": "Automatique",
+     "canal": "airbnb",
+     "sens": "client",
+     "type": "regroupement",
+     "auto": true,
+     "source": "regroupement",
+     "texte": "Réclamation du jeu. 05/11 regroupée ici (même client) : Rappel Airbnb : le chauffage ne suffit toujours pas, la cliente demande un geste.",
+      "motif": "Rappel Airbnb : le chauffage ne suffit toujours pas, la cliente demande un geste."
+    },
+    {
+     "id": "regroupe_gmail_fake0013",
+     "le": "2026-11-08T06:00:00.000Z",
+     "par": "Automatique",
+     "canal": "airbnb",
+     "sens": "interne",
+     "type": "regroupement",
+     "auto": true,
+     "source": "regroupement",
+     "texte": "Réclamation du sam. 07/11 regroupée ici (même client) : Message transféré par Airbnb, même problème de chauffage.",
+      "motif": "Message transféré par Airbnb, même problème de chauffage."
+    }
+   ],
+   "etape": {
+    "quoi": "Vérifier que la réparation tient",
+    "attente": "nous"
+   },
+   "suiviLe": "2026-11-08",
+   "nouveauMessage": true
+  },
+  "gmail_fake0012": {
+   "logement": "Villiers – Studio 3",
+   "plateforme": "airbnb",
+   "source": "routine-gmail",
+   "type": "plainte",
+   "threadId": "fake0012",
+   "gmailUrl": "https://mail.example.com/mail/u/0/#inbox/fake0012",
+   "dateRecu": "2026-11-05",
+   "client": "Léonie Testard",
+   "resume": "Rappel Airbnb : le chauffage ne suffit toujours pas, la cliente demande un geste.",
+   "detectedAt": "2026-11-05T06:00:00.000Z",
+   "traite": false,
+   "etape": {
+    "quoi": "Première réponse au client",
+    "attente": "nous"
+   },
+   "rattacheA": "gmail_fake0011",
+   "rattacheLe": "2026-11-08T06:00:00.000Z",
+   "suiviLeAvant": "2026-11-05",
+   "suiviLe": null
+  },
+  "gmail_fake0013": {
+   "logement": "Villiers – Studio 3",
+   "plateforme": "airbnb",
+   "source": "routine-gmail",
+   "type": "plainte",
+   "threadId": "fake0013",
+   "gmailUrl": "https://mail.example.com/mail/u/0/#inbox/fake0013",
+   "dateRecu": "2026-11-07",
+   "client": "Léonie T.",
+   "resume": "Message transféré par Airbnb, même problème de chauffage.",
+   "detectedAt": "2026-11-07T06:00:00.000Z",
+   "traite": true,
+   "traiteLe": "2026-11-07T11:00:00.000Z",
+   "traitePar": "Marc",
+   "aConfirmer": true,
+   "rattacheA": "gmail_fake0011",
+   "rattacheLe": "2026-11-08T06:00:00.000Z",
+   "suiviLeAvant": "2026-11-08",
+   "suiviLe": null
   }
  }
 }

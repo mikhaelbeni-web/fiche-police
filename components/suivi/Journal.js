@@ -12,9 +12,11 @@ const TYPE_LABEL = {
   cloture: "Clôture",
   reouverture: "Réouverture",
   vu: "Message vu",
+  regroupement: "Réclamation regroupée",
+  separation: "Séparée du regroupement",
 };
 
-const SOURCE_LABEL = { hostaway: "Hostaway", gmail: "Gmail" };
+const SOURCE_LABEL = { hostaway: "Hostaway", gmail: "Gmail", regroupement: "Regroupement" };
 
 export default function Journal({ journal = [], debut, ouvert, today, onNoter }) {
   const liste = trierJournal(journal);
