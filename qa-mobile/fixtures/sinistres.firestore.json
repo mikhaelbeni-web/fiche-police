@@ -181,7 +181,12 @@
    "reponseRapide": true,
    "statutPlateforme": "non_ouvert",
    "note": "Photos reçues par mail : client.tres.long.nom.de.famille.pour.test@example.com",
-   "createdAt": "2026-11-02T11:20:00.000Z"
+   "createdAt": "2026-11-02T11:20:00.000Z",
+   "suiviLe": "2026-11-08",
+   "etape": {
+    "quoi": "Fixer la prochaine étape",
+    "attente": "nous"
+   }
   },
   "sin07": {
    "date": "2026-10-30",
@@ -257,7 +262,12 @@
    "reponseRapide": true,
    "statutPlateforme": "ouvert",
    "note": "Dossier transmis au service juridique Booking (réf. litige BK-LIT-000000-FAKE).",
-   "createdAt": "2026-10-25T09:00:00.000Z"
+   "createdAt": "2026-10-25T09:00:00.000Z",
+   "suiviLe": "2026-11-08",
+   "etape": {
+    "quoi": "Fixer la prochaine étape",
+    "attente": "nous"
+   }
   },
   "sin10": {
    "date": "2026-10-20",
@@ -340,7 +350,12 @@
    "motifSuggere": "Chauffage en panne",
    "detectedAt": "2026-11-08T06:00:00.000Z",
    "source": "routine-gmail",
-   "traite": false
+   "traite": false,
+   "suiviLe": "2026-11-08",
+   "etape": {
+    "quoi": "Première réponse au client",
+    "attente": "nous"
+   }
   },
   "gmail_fake0002": {
    "threadId": "fake0002",
@@ -411,7 +426,12 @@
    "motifSuggere": "",
    "detectedAt": "2026-11-06T06:00:00.000Z",
    "source": "routine-gmail",
-   "traite": false
+   "traite": false,
+   "suiviLe": "2026-11-06",
+   "etape": {
+    "quoi": "Première réponse au client",
+    "attente": "nous"
+   }
   },
   "gmail_fake0004": {
    "threadId": "fake0004",
@@ -523,7 +543,9 @@
    "motif": "Ménage insuffisant",
    "note": "Validé par la direction.",
    "traiteLe": "2026-11-04T09:15:00.000Z",
-   "traitePar": "Fatou"
+   "traitePar": "Fatou",
+   "suiviLe": "2026-11-08",
+   "aConfirmer": true
   },
   "gmail_fake0007": {
    "threadId": "fake0007",
@@ -602,7 +624,9 @@
    "motif": "Geste commercial après litige",
    "note": "Virement effectué depuis le compte de l'hôtel, référence VIR-FAKE-0008, confirmation envoyée par mail.",
    "traiteLe": "2026-10-30T16:45:00.000Z",
-   "traitePar": "Marie-Hélène"
+   "traitePar": "Marie-Hélène",
+   "suiviLe": "2026-11-08",
+   "aConfirmer": true
   },
   "gmail_fake0009": {
    "threadId": "fake0009",
@@ -619,7 +643,12 @@
    "motifSuggere": "",
    "detectedAt": "2026-10-25T06:00:00.000Z",
    "source": "routine-gmail",
-   "traite": false
+   "traite": false,
+   "suiviLe": "2026-10-25",
+   "etape": {
+    "quoi": "Première réponse au client",
+    "attente": "nous"
+   }
   },
   "gmail_fake0010": {
    "threadId": "fake0010",
@@ -643,7 +672,9 @@
    "motif": "Check-in impossible",
    "note": "",
    "traiteLe": "2026-10-21T08:00:00.000Z",
-   "traitePar": ""
+   "traitePar": "",
+   "suiviLe": "2026-11-08",
+   "aConfirmer": true
   }
  }
 }

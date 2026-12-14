@@ -396,7 +396,7 @@ function LigneDossier({ it, today, selected, onOpen }) {
   switch (g) {
     case "message": {
       const m = trierJournal(doc.journal || []).filter(e => e.auto && e.sens === "client").pop();
-      quand = "nouveau message";
+      quand = retard > 0 ? `message sans suite depuis ${retard} j` : "nouveau message";
       suite = m ? `Le client a écrit : « ${extrait(m.texte, 110)} »` : "Nouveau message du client";
       break;
     }
@@ -405,7 +405,7 @@ function LigneDossier({ it, today, selected, onOpen }) {
       suite = `Première réponse au client${motif ? ` · ${extrait(motif, 90)}` : ""}`;
       break;
     case "confirmer":
-      quand = "à confirmer";
+      quand = retard > 0 ? `à confirmer depuis ${retard} j` : "à confirmer";
       suite = `Traitée${doc.traiteLe ? ` le ${fmtFr(doc.traiteLe)}` : ""} avant le suivi : c'est réglé ?${motif ? ` · ${extrait(motif, 70)}` : ""}`;
       break;
     case "clos":
@@ -424,7 +424,9 @@ function LigneDossier({ it, today, selected, onOpen }) {
     <button type="button" className={`sv-row g-${g} ${selected ? "sel" : ""}`} onClick={onOpen} aria-current={selected || undefined}
       aria-label={`${doc.client || "Client inconnu"}, ${etat}. ${suite}`}>
       <span className="sv-r-who"><b>{doc.client || "Client inconnu"}</b><span className="sv-r-meta">{[lieu, plateformeLabel(it.canal)].filter(Boolean).map(x => ` · ${x}`).join("")}</span></span>
-      <span className={`sv-r-when g-${g}`}>{quand}</span>
+      {/* En rouge dès que la date est passée, quel que soit le groupe : c'est ce que compte
+          le chiffre « en retard » du haut de page et de la pastille du menu. */}
+      <span className={`sv-r-when g-${g}${g !== "clos" && g !== "plus_tard" && retard > 0 ? " late" : ""}`}>{quand}</span>
       <span className="sv-r-next"><span aria-hidden="true">{g === "clos" ? "✓" : "→"}</span><span>{suite}</span></span>
     </button>
   );

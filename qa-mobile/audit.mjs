@@ -232,6 +232,8 @@ async function main() {
         page.on("console", m => { if (m.type() === "error") errors.push(m.text().slice(0, 200)); });
         page.on("pageerror", e => errors.push("pageerror: " + String(e.message).slice(0, 200)));
         page.on("requestfailed", r => { if (!/google|firestore|8080/.test(r.url())) errors.push("requestfailed: " + r.url().slice(0, 120)); });
+        // La console dit seulement « status of 400 » : on garde aussi l'adresse, sans la requête.
+        page.on("response", r => { if (r.status() >= 400) { const u = new URL(r.url()); errors.push(`HTTP ${r.status()} ${r.request().method()} ${u.host}${u.pathname.slice(0, 110)}`); } });
         let stepError = null;
         try {
           await withTimeout((async () => {
