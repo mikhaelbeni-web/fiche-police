@@ -13,3 +13,10 @@
 5. `pages/sinistres.js:364` : bouton ✕ de suppression seul dans `.row-actions`, collé à la pastille — risque de tap accidentel (protégé par confirm + code).
 6. `components/ReclamationsGmail.js:572` : `.inline-field.grow { min-width: 200px }` (globals.css:1184) + `input type=number style={{ width: 90 }}` (l.564) : rangée `.card-controls` qui passe sur 3-4 lignes ; OK en largeur mais carte très haute (10 cartes × ~400 px).
 7. Longs textes sans espace (email dans `note`, sinistres.js:370 `.card-quote`) : aucun `overflow-wrap:anywhere` sur `.card-*` → débordement possible.
+
+## Suivi des dossiers (décembre 2026)
+
+- Une seule liste (`.sv-row`), groupée par urgence (`.sv-grp.g-*`) : message, nouveau, retard, aujourdhui, confirmer, plus_tard ; onglets Ouverts / Clos / Tout (`button[role=tab]`). Fiche : `.sv-fiche` avec bandeaux `.sv-banner`, prochaine étape `.sv-next`, onglets `.sv-tabs` (Journal, Noter un échange, Préparer la relance, Clore ; Journal, Rouvrir si clos).
+- Champs de suivi dans les fixtures (horloge figée au 2026-11-08) : `suiviLe`, `etape {quoi, attente}`, `journal[]` (id, le, par, canal, sens, type, texte, auto, source), `clos {le, par, issue, verifs, comment}`, `nouveauMessage`, `hostaway {reservationId…}`. Les autres documents restent à l'ancien modèle (traite / problemeRegle) pour vérifier qu'ils s'affichent sans migration.
+- `/api/suivi/sync` est simulé (sinistres.api.json) : passage « sauté », heure 09:52.
+- La pastille du menu et la ligne de la Check-list comptent `suiviLe <= aujourd'hui` (requêtes count) : dans l'audit, seuls les documents qui ont `suiviLe` comptent (pas de rattrapage, l'automatisme est simulé).

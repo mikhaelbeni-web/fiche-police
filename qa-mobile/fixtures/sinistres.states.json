@@ -1,104 +1,20 @@
 [
- {
-  "name": "sinistres-liste-tous",
-  "steps": []
- },
- {
-  "name": "sinistres-filtre-non-regles",
-  "steps": [
-   {
-    "click": "button >> text=\"Non réglés\""
-   }
-  ]
- },
- {
-  "name": "sinistres-filtre-regles",
-  "steps": [
-   {
-    "click": "button >> text=\"Réglés\""
-   }
-  ]
- },
- {
-  "name": "sinistres-formulaire-nouveau",
-  "steps": [
-   {
-    "click": "text=+ Nouveau sinistre"
-   }
-  ]
- },
- {
-  "name": "sinistres-formulaire-saisie-manuelle",
-  "steps": [
-   {
-    "click": "text=+ Nouveau sinistre"
-   },
-   {
-    "select": ".linen-form select >> nth=0",
-    "value": "manuel"
-   }
-  ]
- },
- {
-  "name": "sinistres-formulaire-recherche-resultats",
-  "steps": [
-   {
-    "click": "text=+ Nouveau sinistre"
-   },
-   {
-    "fill": "input[placeholder^=\"Tape au moins 2 lettres\"]",
-    "value": "ma"
-   }
-  ]
- },
- {
-  "name": "sinistres-ouvrir-select-statut",
-  "steps": [
-   {
-    "click": ".card-controls select >> nth=0"
-   }
-  ]
- },
- {
-  "name": "vue-reclamations-a-traiter",
-  "steps": [
-   {
-    "click": "text=/Réclamations Gmail/"
-   }
-  ]
- },
- {
-  "name": "vue-reclamations-traitees",
-  "steps": [
-   {
-    "click": "text=/Réclamations Gmail/"
-   },
-   {
-    "click": "button:has-text(\"Traitées\")"
-   }
-  ]
- },
- {
-  "name": "vue-reclamations-toutes",
-  "steps": [
-   {
-    "click": "text=/Réclamations Gmail/"
-   },
-   {
-    "click": "button:has-text(\"Toutes\")"
-   }
-  ]
- },
- {
-  "name": "vue-reclamations-montant-visible",
-  "steps": [
-   {
-    "click": "text=/Réclamations Gmail/"
-   },
-   {
-    "select": ".card-controls select >> nth=0",
-    "value": "oui"
-   }
-  ]
- }
+ { "name": "clos", "steps": [ { "click": "button[role=tab] >> text=Clos" } ] },
+ { "name": "tout", "steps": [ { "click": "button[role=tab] >> text=Tout" } ] },
+ { "name": "recherche", "steps": [ { "fill": ".sx-search input", "value": "lantiez" } ] },
+ { "name": "fiche-message", "steps": [ { "click": ".sv-row.g-message >> nth=0" } ] },
+ { "name": "fiche-nouveau", "steps": [ { "click": ".sv-row.g-nouveau >> nth=0" } ] },
+ { "name": "fiche-retard-relances", "steps": [ { "fill": ".sx-search input", "value": "isabelle" }, { "click": ".sv-row >> nth=0" } ] },
+ { "name": "fiche-noter", "steps": [ { "click": ".sv-row.g-aujourdhui >> nth=0" }, { "click": ".sv-tabs button >> text=Noter un échange" } ] },
+ { "name": "fiche-noter-erreurs", "steps": [ { "click": ".sv-row.g-aujourdhui >> nth=0" }, { "click": ".sv-tabs button >> text=Noter un échange" }, { "click": ".sv-form .sx-foot button.pri" } ] },
+ { "name": "fiche-relance", "steps": [ { "fill": ".sx-search input", "value": "isabelle" }, { "click": ".sv-row >> nth=0" }, { "click": ".sv-tabs button >> text=Préparer la relance" } ] },
+ { "name": "fiche-clore", "steps": [ { "click": ".sv-row.g-aujourdhui >> nth=0" }, { "click": ".sv-tabs button >> text=Clore" } ] },
+ { "name": "fiche-clore-pas-encore", "steps": [ { "click": ".sv-row.g-aujourdhui >> nth=0" }, { "click": ".sv-tabs button >> text=Clore" }, { "click": ".sv-vrow >> nth=0 >> .sv-vb >> nth=2" } ] },
+ { "name": "fiche-replanifier", "steps": [ { "click": ".sv-row.g-retard >> nth=0" }, { "click": "text=Changer l'étape ou la date" } ] },
+ { "name": "fiche-confirmer", "steps": [ { "click": ".sv-row.g-confirmer >> nth=0" } ] },
+ { "name": "fiche-lier", "steps": [ { "click": ".sv-row.g-nouveau >> nth=0" }, { "click": ".sv-lien .sx-linkbtn" } ] },
+ { "name": "fiche-sinistre-clos", "steps": [ { "click": "button[role=tab] >> text=Clos" }, { "fill": ".sx-search input", "value": "sophie" }, { "click": ".sv-row >> nth=0" } ] },
+ { "name": "nouveau", "steps": [ { "click": "text=+ Nouveau dossier" } ] },
+ { "name": "nouveau-recherche-resultats", "steps": [ { "click": "text=+ Nouveau dossier" }, { "fill": "#sf-q", "value": "ma" } ] },
+ { "name": "nouveau-erreurs", "steps": [ { "click": "text=+ Nouveau dossier" }, { "click": "text=Enregistrer le dossier" } ] }
 ]
