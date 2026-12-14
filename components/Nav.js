@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useIdentite } from "./Identite";
+import { useSuiviCompte, texteCompte } from "../hooks/useSuiviCompte";
 
 // Sur téléphone (≤ 640 px, voir globals.css) la barre d'onglets est remplacée
 // par une barre compacte : bouton « Menu » + nom de la page en cours. Le menu
@@ -18,6 +19,10 @@ import { useIdentite } from "./Identite";
 //
 // À droite de la barre : « Se déconnecter » pour tout le monde (la personne suivante
 // tape son propre code) et, pour un utilisateur admin, un lien direct vers l'Espace admin.
+//
+// Pastille sur « Sinistres » : nombre de suivis clients à faire aujourd'hui (rouge s'il y en a
+// en retard). Reportée sur « Plus ▾ » quand l'onglet y est rangé, et sur « Menu » au téléphone.
+// Le nombre n'est jamais lu seul : le lien porte la phrase complète (hooks/useSuiviCompte.js).
 
 const ALL_ITEMS = [
   { href: "/", label: "Fiches de police" },
@@ -52,6 +57,19 @@ function IconeCadenas() {
 }
 
 const MORE_BTN_WIDTH = 70; // place réservée pour le bouton "Plus ▾" quand il est affiché
+const BADGE_WIDTH = 30; // pastille éventuelle sur "Plus ▾"
+const HREF_SUIVI = "/sinistres";
+
+function Pastille({ compte }) {
+  if (!compte || !compte.aFaire) return null;
+  return <span className={`nav-badge${compte.enRetard ? " late" : ""}`} aria-hidden="true">{compte.aFaire > 99 ? "99+" : compte.aFaire}</span>;
+}
+
+// Phrase pour les lecteurs d'écran, ajoutée au lien qui porte la pastille.
+function PastilleTexte({ compte }) {
+  const t = texteCompte(compte);
+  return t ? <span className="nav-vh">, {t}</span> : null;
+}
 
 export default function Nav() {
   const router = useRouter();
@@ -69,6 +87,8 @@ export default function Nav() {
   const pastille = alertes > 0
     ? <span className="nav-pastille" role="status" aria-label={`${alertes} alerte${alertes > 1 ? "s" : ""} de connexion à voir`}>{alertes}</span>
     : null;
+  const compte = useSuiviCompte({ pilote: true });
+  const nSuivi = compte ? compte.aFaire : 0;
   const current = router.pathname;
   const [sheet, setSheet] = useState(false);
   // Une sous-page (ex. /codes/admin) garde son onglet parent actif.
@@ -115,13 +135,13 @@ export default function Nav() {
       const isLast = i === itemNodes.length - 1;
       // Tant qu'il reste des items après celui-ci, on réserve la place du
       // bouton "Plus" ; pour le tout dernier, s'il rentre seul, pas besoin.
-      const reserve = isLast ? 0 : MORE_BTN_WIDTH;
+      const reserve = isLast ? 0 : MORE_BTN_WIDTH + (nSuivi ? BADGE_WIDTH : 0);
       if (used + w + reserve > available) break;
       used += w;
       count = i + 1;
     }
     setVisibleCount(count);
-  }, []);
+  }, [nSuivi]);
 
   useEffect(() => {
     recompute();
@@ -131,6 +151,8 @@ export default function Nav() {
 
   const visible = ALL_ITEMS.slice(0, visibleCount);
   const overflow = ALL_ITEMS.slice(visibleCount);
+  const suiviRange = overflow.some(m => m.href === HREF_SUIVI);
+  const titreSuivi = texteCompte(compte) || undefined;
 
   return (
     <>
@@ -139,6 +161,7 @@ export default function Nav() {
         onClick={() => setSheet(true)}>
         <span className="mobile-nav-burger" aria-hidden="true"><i /><i /><i /></span>
         Menu{pastille}
+        <Pastille compte={compte} /><PastilleTexte compte={compte} />
       </button>
       <span className="mobile-nav-title">{currentLabel}</span>
       <button className="mobile-nav-logout" onClick={changerDePersonne}
@@ -164,6 +187,7 @@ export default function Nav() {
               className={`mobile-nav-link${isCurrent(m.href) ? " active" : ""}`}
               aria-current={isCurrent(m.href) ? "page" : undefined}>
               {m.label}
+              {m.href === HREF_SUIVI && <><Pastille compte={compte} /><PastilleTexte compte={compte} /></>}
             </Link>
           ))}
         </div>
@@ -175,20 +199,23 @@ export default function Nav() {
           classe) pour savoir combien en tiennent dans la barre. */}
       <div ref={measureRef} className="main-nav-measure" aria-hidden="true">
         {ALL_ITEMS.map(m => (
-          <span key={m.href} className="main-nav-item">{m.label}</span>
+          <span key={m.href} className="main-nav-item">{m.label}{m.href === HREF_SUIVI && <Pastille compte={compte} />}</span>
         ))}
       </div>
 
       {visible.map(m => (
         <Link key={m.href} href={m.href}
-          className={`main-nav-item${isCurrent(m.href) ? " active" : ""}`}>
+          className={`main-nav-item${isCurrent(m.href) ? " active" : ""}`}
+          title={m.href === HREF_SUIVI ? titreSuivi : undefined}>
           {m.label}
+          {m.href === HREF_SUIVI && <><Pastille compte={compte} /><PastilleTexte compte={compte} /></>}
         </Link>
       ))}
       {overflow.length > 0 && (
         <div className="more-menu">
-          <button className="main-nav-item more-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-            Plus ▾
+          <button className="main-nav-item more-btn" aria-expanded={open} onClick={() => setOpen(!open)}
+            title={suiviRange ? titreSuivi : undefined}>
+            Plus{suiviRange && <><Pastille compte={compte} /><PastilleTexte compte={compte} /></>} ▾
           </button>
           {open && (
             <div className="more-dropdown">
@@ -196,6 +223,7 @@ export default function Nav() {
                 <Link key={m.href} href={m.href} className="more-link"
                   onClick={() => setOpen(false)}>
                   {m.label}
+                  {m.href === HREF_SUIVI && <><Pastille compte={compte} /><PastilleTexte compte={compte} /></>}
                 </Link>
               ))}
             </div>

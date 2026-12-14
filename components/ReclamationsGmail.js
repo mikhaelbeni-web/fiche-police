@@ -1,6 +1,7 @@
 // components/ReclamationsGmail.js
-// 2e vue de l'onglet Sinistres : réclamations clients repérées automatiquement
-// dans Gmail (demandes de remboursement, clients mécontents, litiges, avis négatifs).
+// Réclamations clients repérées automatiquement dans Gmail (demandes de
+// remboursement, clients mécontents, litiges, avis négatifs), affichées dans
+// la liste unique de l'onglet Sinistres (pages/sinistres.js).
 //
 // Alimentation : une routine Claude quotidienne lit la boîte Gmail et crée un
 // document par fil dans la collection Firestore "reclamations_gmail"
@@ -10,182 +11,153 @@
 // Champs écrits par la routine : threadId, gmailUrl, dateRecu (AAAA-MM-JJ), client,
 // logement, reservation, plateforme, type, resume, citation, montantDemande,
 // motifSuggere, detectedAt, source.
-// Champs remplis par le réceptionniste : traite, rembourse ("oui" | "non"),
-// montantRembourse, plateformeRemboursement, motif, note, traiteLe, traitePar.
+// Champs remplis par le réceptionniste : rembourse ("oui" | "non"), montantRembourse,
+// plateformeRemboursement, motif, note (ReclamationInfos ci-dessous) ; le suivi
+// (journal, prochaine étape, clôture : components/suivi/FicheDossier.js) tient à jour
+// traite, traiteLe, traitePar et ignoree (true = « pas une réclamation »).
+// sinistreId : ancien lien vers un sinistre créé depuis la réclamation (avant le suivi).
 
-import { useState, useEffect } from "react";
-import { getCurrentStaff } from "../lib/staff";
+import { useState } from "react";
 
 export const RECLAMATIONS_COLLECTION = "reclamations_gmail";
 
-const PLATEFORMES = [
-  { value: "booking", label: "Booking.com" },
+export const PLATEFORMES = [
+  { value: "booking", label: "Booking" },
   { value: "airbnb", label: "Airbnb" },
   { value: "expedia", label: "Expedia" },
   { value: "direct", label: "En direct" },
   { value: "autre", label: "Autre" },
 ];
-const PLATEFORME_LABEL = Object.fromEntries(PLATEFORMES.map(p => [p.value, p.label]));
+export const PLATEFORME_LABEL = Object.fromEntries(PLATEFORMES.map(p => [p.value, p.label]));
 
 const TYPE_LABEL = {
-  remboursement: "Demande de remboursement",
-  mecontentement: "Client mécontent",
+  remboursement: "Remboursement",
+  mecontentement: "Mécontent",
   litige: "Litige",
   avis_negatif: "Avis négatif",
 };
 
-function fmtFr(d) {
+// Libellé lisible pour une valeur inconnue (« reclamation_inconnue » → « Reclamation inconnue »).
+export function humanize(v) {
+  if (!v) return "";
+  const s = String(v).replace(/[_-]+/g, " ").trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+export function typeLabel(t) { return TYPE_LABEL[t] || humanize(t); }
+export function plateformeLabel(p) { return PLATEFORME_LABEL[p] || humanize(p) || "—"; }
+
+export function fmtFr(d) {
   if (!d) return "";
   const x = new Date(d.length === 10 ? d + "T12:00:00" : d);
   return isNaN(x) ? d : x.toLocaleDateString("fr-FR");
 }
-function euros(n) {
+export function euros(n) {
   if (n == null || n === "") return "—";
   return Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 }
-
-export default function ReclamationsGmail({ fs, items, onReload, onStatus }) {
-  const [filtre, setFiltre] = useState("a_traiter"); // a_traiter | traitees | toutes
-
-  async function save(id, patch) {
-    try {
-      await fs.updateDoc(fs.doc(fs.db, RECLAMATIONS_COLLECTION, id), patch);
-      await onReload();
-      onStatus("Réclamation enregistrée.");
-    } catch (err) { onStatus("Erreur : " + err.message); }
-  }
-
-  const visibles = items.filter(r => {
-    if (filtre === "a_traiter") return !r.traite;
-    if (filtre === "traitees") return !!r.traite;
-    return true;
-  });
-  const totalRembourse = items
-    .filter(r => r.rembourse === "oui" && r.montantRembourse != null)
-    .reduce((s, r) => s + Number(r.montantRembourse || 0), 0);
-
-  return (
-    <>
-      <div className="recap-head">
-        <div>
-          <div className="recap-title">{visibles.length} réclamation(s)</div>
-          <div className="recap-sub">
-            Repérées automatiquement dans Gmail chaque jour · total remboursé : {euros(totalRembourse)}
-          </div>
-        </div>
-        <div className="quick tabs recl-filtres">
-          <button onClick={() => setFiltre("a_traiter")} className={filtre === "a_traiter" ? "primary" : ""}>À traiter</button>
-          <button onClick={() => setFiltre("traitees")} className={filtre === "traitees" ? "primary" : ""}>Traitées</button>
-          <button onClick={() => setFiltre("toutes")} className={filtre === "toutes" ? "primary" : ""}>Toutes</button>
-        </div>
-      </div>
-
-      {visibles.length === 0 && (
-        <div className="empty-state">
-          {filtre === "a_traiter" ? "Aucune réclamation en attente." : "Aucune réclamation sur ce filtre."}
-        </div>
-      )}
-
-      {visibles.map(r => <ReclamationRow key={r.id} r={r} onSave={patch => save(r.id, patch)} />)}
-    </>
-  );
+// "12,5" ou "12.5" → 12.5 ; vide → null ; invalide → NaN
+export function parseMontant(s) {
+  const t = String(s ?? "").replace(/\s|€/g, "").replace(",", ".");
+  if (t === "") return null;
+  return Number(t);
+}
+// Nombre de jours entiers depuis une date AAAA-MM-JJ.
+export function joursDepuis(d) {
+  if (!d) return null;
+  const x = new Date(d.length === 10 ? d + "T12:00:00" : d);
+  if (isNaN(x)) return null;
+  return Math.max(0, Math.floor((Date.now() - x.getTime()) / 86400000));
 }
 
-function ReclamationRow({ r, onSave }) {
-  const [traite, setTraite] = useState(!!r.traite);
-  const [rembourse, setRembourse] = useState(r.rembourse || "");
-  const [montant, setMontant] = useState(r.montantRembourse ?? "");
-  const [plateforme, setPlateforme] = useState(r.plateformeRemboursement || r.plateforme || "booking");
-  const [motif, setMotif] = useState(r.motif ?? r.motifSuggere ?? "");
-  const [note, setNote] = useState(r.note || "");
-  const [err, setErr] = useState("");
+function plateformeInitiale(r) {
+  const p = r.plateformeRemboursement || r.plateforme;
+  return PLATEFORME_LABEL[p] ? p : "autre";
+}
 
-  // Resynchronise le formulaire si le document change (rechargement après enregistrement).
-  useEffect(() => {
-    setTraite(!!r.traite);
-    setRembourse(r.rembourse || "");
-    setMontant(r.montantRembourse ?? "");
-    setPlateforme(r.plateformeRemboursement || r.plateforme || "booking");
-    setMotif(r.motif ?? r.motifSuggere ?? "");
-    setNote(r.note || "");
-  }, [r]);
+// ---- Remboursement et infos d'une réclamation ----
+// Enregistre seulement ces champs : répondre, relancer et clore se font dans le suivi.
+// La fiche est remontée à chaque changement de réclamation (key), donc la saisie d'une
+// réclamation n'en écrase jamais une autre.
+export function ReclamationInfos({ r, onSave, onOpenSinistre }) {
+  const init = () => ({
+    rembourse: r.rembourse || "",
+    montant: r.montantRembourse ?? r.montantDemande ?? "",
+    plateforme: plateformeInitiale(r),
+    motif: r.motif ?? r.motifSuggere ?? "",
+    note: r.note || "",
+  });
+  const [f, setF] = useState(init);
+  const [errs, setErrs] = useState({});
+  const [errSave, setErrSave] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = patch => { setF(x => ({ ...x, ...patch })); setErrs({}); };
+  const avant = init();
+  const dirty = Object.keys(avant).some(k => String(avant[k] ?? "") !== String(f[k] ?? ""));
 
-  function submit() {
-    if (traite && !rembourse) { setErr("Indique si le client a été remboursé."); return; }
-    if (rembourse === "oui" && (montant === "" || Number(montant) <= 0)) { setErr("Indique le montant remboursé."); return; }
-    if (traite && !motif.trim()) { setErr("Indique le motif."); return; }
-    setErr("");
-    onSave({
-      traite,
-      rembourse,
-      montantRembourse: rembourse === "oui" ? Number(montant) : null,
-      plateformeRemboursement: plateforme,
-      motif: motif.trim(),
-      note: note.trim(),
-      traiteLe: traite ? (r.traiteLe || new Date().toISOString()) : null,
-      traitePar: traite ? (r.traitePar || getCurrentStaff() || "") : null,
-    });
+  async function enregistrer() {
+    const e = {};
+    const m = parseMontant(f.montant);
+    if (f.rembourse === "oui" && !(m > 0)) e.montant = "Indique le montant remboursé.";
+    setErrs(e);
+    if (Object.keys(e).length) return;
+    setBusy(true); setErrSave("");
+    const res = await onSave({
+      rembourse: f.rembourse || null,
+      montantRembourse: f.rembourse === "oui" ? m : null,
+      plateformeRemboursement: f.plateforme,
+      motif: f.motif.trim(),
+      note: f.note.trim(),
+    }, "Remboursement et infos enregistrés.");
+    setBusy(false);
+    if (res !== true) setErrSave(res || "Enregistrement impossible.");
   }
 
   return (
-    <div className={`resid card recl-card ${r.traite ? "card-ok" : "card-bad"}`}>
-      <div className="card-head">
-        <div>
-          <strong>{r.client || "Client inconnu"}</strong>{" "}
-          {r.logement && <span className="card-meta">· {r.logement}</span>}
-          {r.reservation && <span className="card-meta"> · résa {r.reservation}</span>}
-          <span className="card-meta"> · reçu le {fmtFr(r.dateRecu)}</span>
-        </div>
-        <div className="row-actions">
-          {r.type && <span className="pill bad">{TYPE_LABEL[r.type] || r.type}</span>}
-          <span className="pill info">{PLATEFORME_LABEL[r.plateforme] || r.plateforme || "—"}</span>
-          {r.gmailUrl && <a href={r.gmailUrl} target="_blank" rel="noreferrer" className="card-link">Ouvrir le mail</a>}
+    <div className="sx-form">
+      <div className="sx-fld">
+        <div className="sx-lbl" id={`rb-${r.id}`}>Le client a-t-il été remboursé ?</div>
+        <div className="sx-yn" role="group" aria-labelledby={`rb-${r.id}`}>
+          <button type="button" className={`sx-btn ${f.rembourse === "oui" ? "on-ok" : ""}`} aria-pressed={f.rembourse === "oui"} onClick={() => set({ rembourse: "oui" })}>Oui</button>
+          <button type="button" className={`sx-btn ${f.rembourse === "non" ? "on" : ""}`} aria-pressed={f.rembourse === "non"} onClick={() => set({ rembourse: "non" })}>Non</button>
         </div>
       </div>
-
-      {r.resume && <div className="card-body">{r.resume}</div>}
-      {r.citation && <div className="card-quote">« {r.citation} »</div>}
-      {r.montantDemande != null && <div className="card-montant t-warn">Montant demandé : {euros(r.montantDemande)}</div>}
-      {r.traite && (
-        <div className="pick-ok">
-          Traité{r.traitePar ? ` par ${r.traitePar}` : ""}{r.traiteLe ? ` le ${fmtFr(r.traiteLe)}` : ""}
-          {r.rembourse === "oui" ? ` · remboursé ${euros(r.montantRembourse)} via ${PLATEFORME_LABEL[r.plateformeRemboursement] || r.plateformeRemboursement}` : r.rembourse === "non" ? " · non remboursé" : ""}
+      {f.rembourse === "oui" && (
+        <>
+          <div className="sx-fld">
+            <label className="sx-lbl" htmlFor={`mt-${r.id}`}>Montant remboursé (€)</label>
+            <input id={`mt-${r.id}`} inputMode="decimal" value={f.montant} onChange={e => set({ montant: e.target.value })} aria-invalid={Boolean(errs.montant)} />
+            {r.montantDemande != null && <div className="sx-hint">Pré-rempli avec le montant demandé.</div>}
+            {errs.montant && <div className="sx-err" role="alert">{errs.montant}</div>}
+          </div>
+          <div className="sx-fld">
+            <div className="sx-lbl">Remboursé via</div>
+            <div className="sx-chips">
+              {PLATEFORMES.map(p => (
+                <button type="button" key={p.value} className={`sx-chip ${f.plateforme === p.value ? "on" : ""}`} aria-pressed={f.plateforme === p.value} onClick={() => set({ plateforme: p.value })}>{p.label}</button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      <div className="sx-fld">
+        <label className="sx-lbl" htmlFor={`mo-${r.id}`}>Motif</label>
+        <input id={`mo-${r.id}`} value={f.motif} onChange={e => set({ motif: e.target.value })} />
+        {r.motifSuggere && <div className="sx-hint">Proposé par la détection, modifiable.</div>}
+      </div>
+      <div className="sx-fld">
+        <label className="sx-lbl" htmlFor={`no-${r.id}`}>Note <span className="sx-opt">(facultatif)</span></label>
+        <input id={`no-${r.id}`} value={f.note} onChange={e => set({ note: e.target.value })} />
+      </div>
+      {r.sinistreId && onOpenSinistre && (
+        <p className="sx-d-link"><button type="button" className="sx-linkbtn" onClick={() => onOpenSinistre(r.sinistreId)}>Voir l&apos;ancien sinistre lié ›</button></p>
+      )}
+      {errSave && <div className="sx-err" role="alert">{errSave}</div>}
+      {dirty && (
+        <div className="sx-foot">
+          <button type="button" className="sx-btn" onClick={() => { setF(init()); setErrs({}); }} disabled={busy}>Annuler</button>
+          <button type="button" className="sx-btn pri" onClick={enregistrer} disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
         </div>
       )}
-
-      <div className="card-controls">
-        <label className="check">
-          <input type="checkbox" checked={traite} onChange={e => setTraite(e.target.checked)} />
-          Traité
-        </label>
-        <label className="inline-field">Remboursé{" "}
-          <select value={rembourse} onChange={e => setRembourse(e.target.value)}>
-            <option value="">—</option>
-            <option value="oui">Oui</option>
-            <option value="non">Non</option>
-          </select>
-        </label>
-        {rembourse === "oui" && (
-          <label className="inline-field">Montant €{" "}
-            <input type="number" min="0" step="0.01" value={montant} onChange={e => setMontant(e.target.value)} style={{ width: 90 }} />
-          </label>
-        )}
-        <label className="inline-field">Plateforme{" "}
-          <select value={plateforme} onChange={e => setPlateforme(e.target.value)}>
-            {PLATEFORMES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
-        <label className="inline-field grow">Motif
-          <input type="text" value={motif} onChange={e => setMotif(e.target.value)} placeholder="ex. TV en panne, ménage insuffisant…" style={{ width: "100%" }} />
-        </label>
-      </div>
-      <div className="card-controls">
-        <label className="inline-field grow">Note (optionnel)
-          <input type="text" value={note} onChange={e => setNote(e.target.value)} style={{ width: "100%" }} />
-        </label>
-        <button className="primary" onClick={submit}>Enregistrer</button>
-      </div>
-      {err && <div className="msg warn">{err}</div>}
     </div>
   );
 }
