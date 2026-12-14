@@ -28,6 +28,11 @@ jobs:
       NEXT_PUBLIC_FIREBASE_APP_ID: "1:1:web:1"
       NEXT_PUBLIC_FIRESTORE_EMULATOR: 127.0.0.1:8080
       NEXT_TELEMETRY_DISABLED: "1"
+      # Depuis les codes personnels (déc. 2026), `next start` (production) refuse
+      # le code commun par défaut : sans utilisateurs enregistrés, seul ACCESS_CODE
+      # ouvre la porte. Valeurs propres à cet audit, sans rapport avec la prod.
+      ACCESS_CODE: code-qa-uniquement
+      SESSION_SECRET: secret-qa-uniquement
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
