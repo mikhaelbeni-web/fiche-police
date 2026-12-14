@@ -220,3 +220,62 @@ test("ordre dans un groupe", () => {
   const c2 = { kind: "gmail", doc: { clos: { le: "2026-12-05T10:00:00Z" } } };
   assert.deepEqual([c1, c2].sort(s.comparerDossiers("clos", T)), [c2, c1]);
 });
+
+// ---------- Gestes du suivi (lib/suiviEcriture.js) ----------
+const e = await import("../lib/suiviEcriture.js");
+const fv = {
+  arrayUnion: x => ({ union: x }),
+  arrayRemove: x => ({ remove: x }),
+  deleteField: () => "SUPPRIMER",
+};
+const M = new Date("2026-12-14T09:00:00Z");
+const ENTREE = { id: "m_x", le: M.toISOString(), par: "Inès", sens: "nous", type: "reponse", texte: "Excuses envoyées" };
+const ETAPE = { quoi: "Relancer le client si pas de réponse", attente: "client" };
+
+test("noter un échange : étape obligatoire, réclamation prise en charge", () => {
+  const p = e.patchNoter({ kind: "gmail", doc: { dateRecu: "2026-12-13" }, entree: ENTREE, etape: ETAPE, suiviLe: "2026-12-16", par: "Inès", maintenant: M }, fv);
+  assert.deepEqual(p, {
+    journal: { union: ENTREE }, etape: ETAPE, suiviLe: "2026-12-16", nouveauMessage: false, aConfirmer: false,
+    traite: true, traiteLe: M.toISOString(), traitePar: "Inès",
+  });
+  // Déjà prise en charge : la date d'origine est gardée.
+  const p2 = e.patchNoter({ kind: "gmail", doc: { traite: true, traiteLe: "2026-12-01T10:00:00Z" }, entree: ENTREE, etape: ETAPE, suiviLe: "2026-12-16" }, fv);
+  assert.equal(p2.traiteLe, undefined);
+  // Sur un dossier clos : noter rouvre.
+  const p3 = e.patchNoter({ kind: "sinistre", doc: { clos: { le: "x" }, problemeRegle: true }, entree: ENTREE, etape: ETAPE, suiviLe: "2026-12-16" }, fv);
+  assert.equal(p3.clos, "SUPPRIMER");
+  assert.equal(p3.problemeRegle, false);
+});
+
+test("clore puis annuler : retour exact à l'état d'avant", () => {
+  const doc = { traite: true, traiteLe: "2026-12-10T10:00:00Z", traitePar: "Karim", suiviLe: "2026-12-16", etape: ETAPE };
+  const clos = { le: M.toISOString(), par: "Inès", issue: "resolu", verifs: { probleme: "fait", argent: "sans_objet", plateforme: "fait" }, comment: "Client satisfait" };
+  const entree = { ...ENTREE, type: "cloture", sens: "interne", texte: e.texteCloture(clos) };
+  assert.match(entree.texte, /^Clos : résolu, client satisfait\. Client satisfait \(problème réglé sur place : fait ; remboursement ou geste versé : sans objet ; dossier fermé sur la plateforme : fait\)$/);
+  const p = e.patchClore({ kind: "gmail", doc, clos, entree }, fv);
+  assert.equal(p.suiviLe, "SUPPRIMER");
+  assert.equal(p.etape, "SUPPRIMER");
+  assert.equal(p.traiteLe, undefined); // déjà traitée : date d'origine gardée
+  const a = e.patchAnnulerCloture({ kind: "gmail", doc, entree }, fv);
+  assert.deepEqual(a, {
+    clos: "SUPPRIMER", journal: { remove: entree }, suiviLe: "2026-12-16", etape: ETAPE,
+    nouveauMessage: "SUPPRIMER", aConfirmer: "SUPPRIMER",
+    traite: true, traiteLe: "2026-12-10T10:00:00Z", traitePar: "Karim", ignoree: "SUPPRIMER",
+  });
+  // Pas une réclamation : close « sans suite » et marquée ignorée.
+  const p2 = e.patchClore({ kind: "gmail", doc: {}, clos: { ...clos, issue: "sans_suite" }, entree, pasUneReclamation: true }, fv);
+  assert.equal(p2.ignoree, true);
+  assert.equal(p2.traiteLe, clos.le);
+  // Sinistre : ancien drapeau « réglé » tenu à jour.
+  assert.equal(e.patchClore({ kind: "sinistre", doc: {}, clos, entree }, fv).problemeRegle, true);
+  assert.equal(e.patchAnnulerCloture({ kind: "sinistre", doc: { problemeRegle: false }, entree }, fv).problemeRegle, false);
+});
+
+test("message vu, lien de réservation, texte d'étape", () => {
+  assert.deepEqual(e.patchVu({ doc: { suiviLe: "2026-12-14" }, entree: ENTREE }, fv), { nouveauMessage: false, journal: { union: ENTREE } });
+  assert.equal(e.patchVu({ doc: { clos: { le: "x" } }, entree: ENTREE }, fv).suiviLe, "SUPPRIMER");
+  const l = e.patchLier({ reservation: { reservation: 72000002, canal: "airbnb" }, par: "Inès", maintenant: M });
+  assert.deepEqual(l, { hostaway: { reservationId: "72000002", canal: "airbnb", lienPar: "manuel", par: "Inès", lieLe: M.toISOString() } });
+  assert.deepEqual(e.patchLier({ reservation: null, par: "Inès", maintenant: M }), { hostaway: { aucun: true, par: "Inès", lieLe: M.toISOString() } });
+  assert.match(e.texteEtape(ETAPE, "2026-12-16"), /^Relancer le client si pas de réponse le mer\. 16\/12, en attente du client$/);
+});

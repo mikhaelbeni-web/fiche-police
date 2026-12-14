@@ -1,67 +1,97 @@
 // pages/sinistres.js
-// Suivi des sinistres / réclamations clients, en UNE liste :
-//   - les réclamations repérées dans Gmail (collection "reclamations_gmail",
-//     voir components/ReclamationsGmail.js) ;
-//   - les sinistres saisis à la main (collection "sinistres") : cause, montant,
-//     suivi sur la plateforme (Booking, Airbnb…), problème réglé ou non.
-// La liste est en lecture (cartes compactes) ; on modifie un dossier dans sa
-// fiche : panneau à droite sur ordinateur, feuille plein écran sur téléphone.
-// Aucune donnée n'est migrée : les champs existants sont relus tels quels.
+// Suivi des sinistres et réclamations clients jusqu'à leur clôture, en UNE liste :
+//   - les réclamations repérées chaque matin dans Gmail (collection "reclamations_gmail") ;
+//   - les dossiers saisis à la main (collection "sinistres").
+// Chaque dossier ouvert a une prochaine étape datée ; la liste les classe par urgence
+// (nouveaux messages des clients, nouveaux sans réponse, en retard, aujourd'hui, à confirmer,
+// plus tard). La fiche (panneau à droite sur ordinateur, plein écran sur téléphone) porte le
+// journal des échanges et les gestes du suivi (components/suivi/FicheDossier.js).
+// Règles communes : lib/suivi.js. Aucune donnée existante n'est migrée : les anciens champs
+// (traite, problemeRegle…) sont relus tels quels.
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Head from "next/head";
+import { useRouter } from "next/router";
 import CodeModal from "../components/CodeModal";
 import { useCodeGate } from "../hooks/useCodeGate";
+import { useIdentite } from "../components/Identite";
+import { getCurrentStaff } from "../lib/staff";
 import {
-  RECLAMATIONS_COLLECTION, ReclamationDetail, PLATEFORMES, plateformeLabel, typeLabel,
-  fmtFr, euros, parseMontant, joursDepuis,
+  RECLAMATIONS_COLLECTION, ReclamationInfos, PLATEFORMES, plateformeLabel, fmtFr, parseMontant,
 } from "../components/ReclamationsGmail";
+import FicheDossier, { canalDossier, badgeEtat } from "../components/suivi/FicheDossier";
+import ChampsEtape, { etapeInitiale, erreursEtape } from "../components/suivi/ChampsEtape";
+import {
+  GROUPES, ISSUE_LABEL, ATTENTE_TEXTE, aujourdhui, groupeDossier, comparerDossiers, chiffresSuivi, dateEffective,
+  ecartJours, dateCourte, jourDe, quandTexte, trierJournal, extrait, sansAccents, nouvelleEntree, debutDossier,
+} from "../lib/suivi";
+import { patchClore, patchAnnulerCloture, texteCloture } from "../lib/suiviEcriture";
+import { declencherSync, signalerMajSuivi } from "../lib/suiviClient";
 
 const DELETE_PASSWORD = process.env.NEXT_PUBLIC_DELETE_PASSWORD || "2305";
+const COLL = { gmail: RECLAMATIONS_COLLECTION, sinistre: "sinistres" };
+const PREFIXE = { gmail: "g", sinistre: "s" };
 
-function isoDay(d) { return d.toISOString().slice(0, 10); }
-function sansAccents(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
-
-// Canal unique d'un sinistre : "direct" ou la plateforme (rétrocompatibilité :
-// les anciens sinistres avaient origine: "booking" sans champ canal).
-function canalSinistre(s) {
-  if (s.origine === "direct") return "direct";
-  return s.canal || (s.origine === "booking" ? "booking" : "autre");
-}
 function statutPlateforme(s) { return s.statutPlateforme || s.statutBooking || "non_ouvert"; }
 
-// Pastille de statut d'un sinistre, en toutes lettres.
-function badgeSinistre(s) {
-  if (s.problemeRegle) return { cls: "ok", txt: "✓ Réglé" };
-  const c = canalSinistre(s);
-  if (c === "direct") return { cls: "warn", txt: "● Non réglé" };
-  const st = statutPlateforme(s);
-  if (st === "ouvert") return { cls: "warn", txt: `● Ouvert sur ${plateformeLabel(c)}` };
-  if (st === "ferme") return { cls: "warn", txt: `● Non réglé · fermé sur ${plateformeLabel(c)}` };
-  return { cls: "gr", txt: `○ À ouvrir sur ${plateformeLabel(c)}` };
+// Signaler les changements au menu (pastille) et à la Check-list.
+function signalerMaj() {
+  signalerMajSuivi("appli");
 }
 
-function ageCls(j) { return j == null ? "" : j > 5 ? "bad" : j > 2 ? "warn" : ""; }
+function heureCourte(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+}
 
 function Sinistres() {
+  const router = useRouter();
+  const { nom } = useIdentite();
   const { requestCode, codeModalProps } = useCodeGate(DELETE_PASSWORD, "Code requis pour cette suppression");
   const [ready, setReady] = useState(false);
   const [configured, setConfigured] = useState(true);
   const [fs, setFs] = useState(null);
   const [sinistres, setSinistres] = useState([]);
   const [reclamations, setReclamations] = useState([]);
-  const [vue, setVue] = useState("a_traiter"); // a_traiter | clos | tout
+  const [vue, setVue] = useState("ouverts"); // ouverts | clos | tout
   const [q, setQ] = useState("");
   const [canal, setCanal] = useState("tous");
-  const [sel, setSel] = useState(null); // { kind: "sin"|"gmail"|"new", id?, prefill? }
-  const [toast, setToast] = useState(null);
+  const [sel, setSel] = useState(null); // { kind: "gmail"|"sinistre"|"new", id? }
+  const [toast, setToast] = useState(null); // { msg, kind, annuler? }
+  const [sync, setSync] = useState({ etat: "attente" });
   const toastTimer = useRef(null);
   const sheetRef = useRef(null);
+  const today = aujourdhui();
+  const par = nom || getCurrentStaff() || "";
 
-  const notify = useCallback((msg, kind = "ok") => {
-    setToast({ msg, kind });
+  const notify = useCallback((msg, kind = "ok", annuler = null) => {
+    setToast({ msg, kind, annuler });
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), kind === "bad" ? 6000 : 2500);
+    // Une erreur reste affichée jusqu'à ce qu'on la ferme.
+    if (kind !== "bad") toastTimer.current = setTimeout(() => setToast(null), annuler ? 8000 : 4000);
+  }, []);
+
+  const charger = useCallback(async (api, quoi = ["gmail", "sinistre"]) => {
+    const lire = async kind => {
+      const champ = kind === "gmail" ? "dateRecu" : "date";
+      const snap = await api.getDocs(api.query(api.collection(api.db, COLL[kind]), api.orderBy(champ, "desc")));
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    };
+    const [g, s] = await Promise.all([
+      quoi.includes("gmail") ? lire("gmail") : null,
+      quoi.includes("sinistre") ? lire("sinistre") : null,
+    ]);
+    if (g) setReclamations(g);
+    if (s) setSinistres(s);
+  }, []);
+
+  // Passage de l'automatisme (messages Hostaway, dates de suivi) : le serveur décide s'il le fait.
+  // S'il a écrit, l'événement « suivi:maj » (source "auto") fait relire la liste (effet plus bas).
+  const lancerSync = useCallback(async (force = false) => {
+    setSync(s => ({ ...s, etat: "encours" }));
+    const r = await declencherSync({ force, ignorerDelai: true });
+    if (!r || !r.ok) { setSync({ etat: "indispo" }); return; }
+    setSync({ etat: "ok", derniere: r.derniere, resultat: r.resultat, saute: r.saute });
   }, []);
 
   useEffect(() => {
@@ -69,13 +99,41 @@ function Sinistres() {
       const { isFirebaseConfigured } = await import("../lib/firebase");
       if (!isFirebaseConfigured()) { setConfigured(false); setReady(true); return; }
       const { db } = await import("../lib/firebase");
-      const { collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy } = await import("../lib/firestoreTrace");
-      const api = { db, collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, orderBy };
+      const m = await import("../lib/firestoreTrace");
+      const api = {
+        db, collection: m.collection, doc: m.doc, getDocs: m.getDocs, addDoc: m.addDoc, updateDoc: m.updateDoc,
+        deleteDoc: m.deleteDoc, query: m.query, orderBy: m.orderBy,
+        fv: { arrayUnion: m.arrayUnion, arrayRemove: m.arrayRemove, deleteField: m.deleteField },
+      };
       setFs(api);
-      await Promise.all([loadSinistres(api), loadReclamations(api)]);
+      try { await charger(api); } catch (e) { notify("Lecture impossible : " + e.message, "bad"); }
       setReady(true);
+      lancerSync();
     })();
-  }, []);
+  }, [charger, lancerSync, notify]);
+
+  // L'automatisme (lancé ici ou par le menu) a ajouté des messages ou des dates : on relit.
+  useEffect(() => {
+    if (!fs) return undefined;
+    function surMaj(e) {
+      if (e.detail && e.detail.source === "auto") charger(fs).catch(() => {});
+    }
+    window.addEventListener("suivi:maj", surMaj);
+    return () => window.removeEventListener("suivi:maj", surMaj);
+  }, [fs, charger]);
+
+  // Lien direct vers un dossier (?dossier=g:<id> ou s:<id>), depuis la Check-list par exemple.
+  useEffect(() => {
+    const v = String(router.query.dossier || "");
+    const m = v.match(/^([gs]):(.+)$/);
+    if (m) setSel({ kind: m[1] === "g" ? "gmail" : "sinistre", id: m[2] });
+  }, [router.query.dossier]);
+
+  function ouvrir(next) {
+    setSel(next);
+    const query = next && next.id ? { dossier: `${PREFIXE[next.kind]}:${next.id}` } : {};
+    router.replace({ pathname: "/sinistres", query }, undefined, { shallow: true }).catch(() => {});
+  }
 
   // Fiche ouverte : on repart du haut, et sur téléphone la liste derrière ne défile plus.
   useEffect(() => {
@@ -84,145 +142,87 @@ function Sinistres() {
     return () => document.body.classList.remove("sx-lock");
   }, [sel?.kind, sel?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Échap ferme la fiche (utile sur téléphone où elle couvre l'écran).
   useEffect(() => {
-    function onKey(e) { if (e.key === "Escape") setSel(null); }
+    function onKey(e) { if (e.key === "Escape" && sel) ouvrir(null); }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function loadSinistres(api) {
-    const snap = await api.getDocs(api.query(api.collection(api.db, "sinistres"), api.orderBy("date", "desc")));
-    setSinistres(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-  }
-  async function loadReclamations(api) {
-    const snap = await api.getDocs(api.query(api.collection(api.db, RECLAMATIONS_COLLECTION), api.orderBy("dateRecu", "desc")));
-    setReclamations(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  // Écriture dans un dossier : renvoie true, ou le message d'erreur (affiché dans le formulaire).
+  function ecrireDans(kind, id) {
+    return async function ecrire(patch, { msg = "Enregistré.", annuler = null } = {}) {
+      try {
+        await fs.updateDoc(fs.doc(fs.db, COLL[kind], id), patch);
+      } catch (err) {
+        return "Enregistrement impossible : " + (err && err.message ? err.message : "erreur inconnue") + ". Vérifie la connexion et réessaie.";
+      }
+      try { await charger(fs, [kind]); } catch { /* relu au prochain geste */ }
+      signalerMaj();
+      notify(msg, "ok", annuler ? async () => {
+        setToast(null);
+        const r = await ecrireDans(kind, id)(annuler, { msg: "Annulé : le dossier est rouvert comme avant." });
+        if (r !== true) notify(r, "bad");
+      } : null);
+      return true;
+    };
   }
 
-  async function addSinistre(payload, msg = "Sinistre enregistré.") {
+  async function creerDossier(payload) {
     try {
       const ref = await fs.addDoc(fs.collection(fs.db, "sinistres"), { ...payload, createdAt: new Date().toISOString() });
-      await loadSinistres(fs);
-      notify(msg);
+      await charger(fs, ["sinistre"]);
+      signalerMaj();
+      notify(`Dossier créé. Prochaine étape le ${dateCourte(payload.suiviLe)}.`);
       return ref.id;
-    } catch (err) { notify("Erreur : " + err.message, "bad"); return null; }
+    } catch (err) { notify("Création impossible : " + err.message, "bad"); return null; }
   }
 
-  async function updateSinistre(id, patch, msg = "Enregistré.") {
-    try {
-      await fs.updateDoc(fs.doc(fs.db, "sinistres", id), patch);
-      await loadSinistres(fs);
-      notify(msg);
-      return true;
-    } catch (err) { notify("Erreur : " + err.message, "bad"); return false; }
+  async function pasUneReclamation(r) {
+    const maintenant = new Date();
+    const clos = { le: maintenant.toISOString(), par, issue: "sans_suite", verifs: { probleme: "sans_objet", argent: "sans_objet", plateforme: "sans_objet" }, comment: "Pas une réclamation" };
+    const entree = nouvelleEntree({ type: "cloture", canal: "interne", par, maintenant, sens: "interne", texte: texteCloture(clos) });
+    const res = await ecrireDans("gmail", r.id)(patchClore({ kind: "gmail", doc: r, clos, entree, pasUneReclamation: true }, fs.fv),
+      { msg: "Classée : pas une réclamation.", annuler: patchAnnulerCloture({ kind: "gmail", doc: r, entree }, fs.fv) });
+    if (res !== true) notify(res, "bad");
   }
 
-  async function saveReclamation(id, patch, msg = "Enregistré.") {
-    try {
-      await fs.updateDoc(fs.doc(fs.db, RECLAMATIONS_COLLECTION, id), patch);
-      await loadReclamations(fs);
-      notify(msg);
-      return true;
-    } catch (err) { notify("Erreur : " + err.message, "bad"); return false; }
-  }
-
-  // Sinistre pré-rempli depuis une réclamation Gmail traitée.
-  async function sinistreDepuisReclamation(r) {
-    const p = r.plateformeRemboursement || r.plateforme;
-    const direct = p === "direct";
-    const canalSin = ["booking", "airbnb", "expedia"].includes(p) ? p : "autre";
-    const id = await addSinistre({
-      date: r.dateRecu || isoDay(new Date()),
-      clientMode: "gmail",
-      client: r.client || "Client inconnu",
-      residence: "",
-      appartement: r.logement || "",
-      unitNumber: "",
-      arrivee: "",
-      depart: "",
-      reservation: r.reservation || "",
-      motif: (r.motif || r.motifSuggere || r.resume || "").trim() || "Réclamation Gmail",
-      montant: r.rembourse === "oui" ? r.montantRembourse : null,
-      origine: direct ? "direct" : "plateforme",
-      canal: direct ? null : canalSin,
-      problemeRegle: false,
-      reponseRapide: false,
-      statutPlateforme: "non_ouvert",
-      note: (r.note || "").trim(),
-      reclamationId: r.id,
-    }, "Réclamation classée et sinistre créé.");
-    if (id) {
-      try {
-        await fs.updateDoc(fs.doc(fs.db, RECLAMATIONS_COLLECTION, r.id), { sinistreId: id });
-        await loadReclamations(fs);
-      } catch (err) { notify("Sinistre créé, mais lien non enregistré : " + err.message, "bad"); }
-    }
-  }
-
-  function deleteSinistre(s) {
-    if (!confirm(`Supprimer le sinistre de ${s.client} (${s.motif}) ?`)) return;
+  function supprimerSinistre(s) {
+    if (!confirm(`Supprimer le dossier de ${s.client} (${s.motif}) ? Cette action est définitive.`)) return;
     requestCode(async () => {
       try {
         await fs.deleteDoc(fs.doc(fs.db, "sinistres", s.id));
-        await loadSinistres(fs);
-        setSel(null);
-        notify("Sinistre supprimé.");
-      } catch (err) { notify("Erreur : " + err.message, "bad"); }
+        await charger(fs, ["sinistre"]);
+        signalerMaj();
+        ouvrir(null);
+        notify("Dossier supprimé.");
+      } catch (err) { notify("Suppression impossible : " + err.message, "bad"); }
     });
   }
 
-  // ---- Liste unifiée ----
-  const items = useMemo(() => {
-    const g = reclamations.map(r => ({
-      kind: "gmail", key: "g:" + r.id, id: r.id, raw: r,
-      date: r.dateRecu || "", client: r.client || "Client inconnu",
-      lieu: [r.logement, r.reservation && `résa ${r.reservation}`].filter(Boolean).join(" · "),
-      canal: r.traite && r.plateformeRemboursement ? r.plateformeRemboursement : (r.plateforme || "autre"),
-      motif: r.resume || r.motifSuggere || r.motif || "",
-      ouvert: !r.traite,
-      montant: r.traite ? (r.rembourse === "oui" ? r.montantRembourse : null) : r.montantDemande,
-      montantLbl: r.traite ? "remboursé" : "demandé",
-      search: sansAccents([r.client, r.logement, r.reservation, r.resume, r.motif, r.motifSuggere].join(" ")),
-    }));
-    const s = sinistres.map(x => ({
-      kind: "sin", key: "s:" + x.id, id: x.id, raw: x,
-      date: x.date || "", client: x.client || "Client inconnu",
-      lieu: [x.residence, x.appartement].filter(Boolean).join(" ") || "",
-      canal: canalSinistre(x),
-      motif: x.motif || "",
-      ouvert: !x.problemeRegle,
-      montant: x.montant > 0 ? x.montant : null,
-      montantLbl: "",
-      search: sansAccents([x.client, x.residence, x.appartement, x.reservation, x.motif, x.note].join(" ")),
-    }));
-    return [...g, ...s];
-  }, [reclamations, sinistres]);
+  // ---- Liste ----
+  const dossiers = useMemo(() => [
+    ...reclamations.map(doc => ({ kind: "gmail", doc })),
+    ...sinistres.map(doc => ({ kind: "sinistre", doc })),
+  ].map(x => ({
+    ...x,
+    key: `${x.kind}:${x.doc.id}`,
+    g: groupeDossier(x.doc, x.kind, today),
+    canal: canalDossier(x.kind, x.doc),
+    search: sansAccents([x.doc.client, x.doc.logement, x.doc.residence, x.doc.appartement, x.doc.reservation,
+      x.doc.resume, x.doc.motif, x.doc.motifSuggere, x.doc.note, x.doc.etape && x.doc.etape.quoi].join(" ")),
+  })), [reclamations, sinistres, today]);
 
+  const chiffres = useMemo(() => chiffresSuivi(dossiers, today), [dossiers, today]);
   const canalOk = it => canal === "tous" || it.canal === canal || (canal === "autre" && !PLATEFORMES.some(p => p.value === it.canal));
   const qn = sansAccents(q.trim());
-  const filtres = items.filter(it => canalOk(it) && (!qn || it.search.includes(qn)));
-  const parVue = filtres.filter(it => vue === "tout" || (vue === "a_traiter" ? it.ouvert : !it.ouvert));
-  const tri = vue === "a_traiter"
-    ? (a, b) => a.date.localeCompare(b.date) // plus ancien d'abord : c'est lui qui attend le plus
-    : (a, b) => b.date.localeCompare(a.date);
-  const gmailListe = parVue.filter(i => i.kind === "gmail").sort(tri);
-  const sinListe = parVue.filter(i => i.kind === "sin").sort(tri);
-  const tousListe = [...parVue].sort(tri);
+  const filtres = dossiers.filter(it => canalOk(it) && (!qn || it.search.includes(qn)));
+  const ouverts = filtres.filter(it => it.g !== "clos");
+  const clos = filtres.filter(it => it.g === "clos").sort(comparerDossiers("clos", today));
+  const tout = [...filtres].sort((a, b) => debutDossier(b.doc, b.kind).localeCompare(debutDossier(a.doc, a.kind)));
+  const nbOuverts = dossiers.filter(it => it.g !== "clos").length;
+  const nomMois = new Date(today + "T12:00:00").toLocaleDateString("fr-FR", { month: "long" });
 
-  // ---- Chiffres ----
-  const mois = isoDay(new Date()).slice(0, 7);
-  const nomMois = new Date().toLocaleDateString("fr-FR", { month: "long" });
-  const gmailOuverts = reclamations.filter(r => !r.traite);
-  const nbATraiter = gmailOuverts.length + sinistres.filter(s => !s.problemeRegle).length;
-  const rembourseMois =
-    sinistres.filter(s => (s.date || "").startsWith(mois) && s.montant > 0).reduce((t, s) => t + Number(s.montant), 0) +
-    reclamations.filter(r => r.rembourse === "oui" && !r.sinistreId && r.montantRembourse > 0 && (r.traiteLe || r.dateRecu || "").startsWith(mois))
-      .reduce((t, r) => t + Number(r.montantRembourse), 0);
-  const demandeAttente = gmailOuverts.reduce((t, r) => t + (Number(r.montantDemande) || 0), 0);
-  const plusAncienne = gmailOuverts.reduce((m, r) => Math.max(m, joursDepuis(r.dateRecu) ?? 0), 0);
-
-  const selItem = sel && sel.kind !== "new"
+  const selDoc = sel && sel.kind !== "new"
     ? (sel.kind === "gmail" ? reclamations.find(r => r.id === sel.id) : sinistres.find(s => s.id === sel.id))
     : null;
 
@@ -239,9 +239,9 @@ function Sinistres() {
     );
   }
 
-  const renderItem = it => (
-    <ItemRow key={it.key} it={it} selected={!!sel && sel.kind === it.kind && sel.id === it.id}
-      onOpen={() => setSel({ kind: it.kind, id: it.id })} />
+  const ligne = it => (
+    <LigneDossier key={it.key} it={it} today={today} selected={!!sel && sel.kind === it.kind && sel.id === it.doc.id}
+      onOpen={() => ouvrir({ kind: it.kind, id: it.doc.id })} />
   );
 
   return (
@@ -249,23 +249,25 @@ function Sinistres() {
       <Head><title>Sinistres</title></Head>
       <div className="toolbar sin-toolbar">
         <h1>Sinistres</h1>
-        <button className="primary" onClick={() => setSel({ kind: "new" })}>+ Nouveau sinistre</button>
+        <button className="primary" onClick={() => ouvrir({ kind: "new" })}>+ Nouveau dossier</button>
       </div>
 
-      <div className={`sx-page ${sel ? "has-sel" : ""}`}>
+      <div className={`sx-page sv-page ${sel ? "has-sel" : ""}`}>
         <div className="sx-main">
-          <div className="sx-kpis">
-            <div className={`sx-kpi ${nbATraiter ? "hot" : ""}`}><b>{nbATraiter}</b><span>à traiter</span></div>
-            <div className="sx-kpi"><b>{euros(rembourseMois)}</b><span>remboursé en {nomMois}</span></div>
-            <div className="sx-kpi"><b>{euros(demandeAttente)}</b><span>demandé, sans réponse</span></div>
-            <div className={`sx-kpi ${plusAncienne > 5 ? "hot" : ""}`}><b>{gmailOuverts.length ? `${plusAncienne} j` : "—"}</b><span>plus ancienne en attente</span></div>
+          <div className="sx-kpis" role="status" aria-atomic="true">
+            <div className={`sx-kpi ${chiffres.aFaire ? "hot" : ""}`}><b>{chiffres.aFaire}</b><span>à faire aujourd&apos;hui</span></div>
+            <div className={`sx-kpi ${chiffres.enRetard ? "hot" : ""}`}><b>{chiffres.enRetard}</b><span>en retard</span></div>
+            <div className="sx-kpi"><b>{nbOuverts}</b><span>dossiers ouverts</span></div>
+            <div className="sx-kpi"><b>{chiffres.closMois}</b><span>clos en {nomMois}{chiffres.delaiMoyen != null ? ` · ${String(chiffres.delaiMoyen).replace(".", ",")} j en moyenne` : ""}</span></div>
           </div>
+
+          <SyncStatut sync={sync} onForcer={() => lancerSync(true)} />
 
           <div className="sx-bar">
             <div className="sx-seg" role="tablist" aria-label="Filtrer par état">
-              {[["a_traiter", "À traiter"], ["clos", "Clos"], ["tout", "Tout"]].map(([v, l]) => (
+              {[["ouverts", "Ouverts"], ["clos", "Clos"], ["tout", "Tout"]].map(([v, l]) => (
                 <button key={v} role="tab" aria-selected={vue === v} className={vue === v ? "on" : ""} onClick={() => setVue(v)}>
-                  {l}{v === "a_traiter" && nbATraiter > 0 && <span className="sx-n">{nbATraiter}</span>}
+                  {l}{v === "ouverts" && <span className="sv-seg-n">{nbOuverts}</span>}
                 </button>
               ))}
             </div>
@@ -279,147 +281,178 @@ function Sinistres() {
             </select>
           </div>
 
-          {vue === "a_traiter" ? (
+          {vue === "ouverts" && (
+            ouverts.length === 0 ? (
+              <div className="sx-empty">
+                {qn || canal !== "tous" ? "Aucun dossier ouvert sur cette recherche." : "Aucun dossier ouvert : tout est clos."}
+                <div><button type="button" className="sx-btn" onClick={() => ouvrir({ kind: "new" })}>+ Nouveau dossier</button></div>
+              </div>
+            ) : GROUPES.map(gr => {
+              const its = ouverts.filter(it => it.g === gr.value).sort(comparerDossiers(gr.value, today));
+              if (!its.length) return null;
+              return (
+                <section key={gr.value} aria-label={gr.label}>
+                  <h2 className={`sv-grp g-${gr.value}`}>{gr.label} · {its.length}</h2>
+                  {its.map(ligne)}
+                </section>
+              );
+            })
+          )}
+          {vue === "clos" && (
             <>
-              <div className="sx-sec">Réclamations Gmail à traiter · {gmailListe.length}</div>
-              {gmailListe.length === 0
-                ? <div className="sx-empty">{qn || canal !== "tous" ? "Aucune réclamation Gmail sur cette recherche." : "Aucune réclamation Gmail en attente."}</div>
-                : gmailListe.map(renderItem)}
-              <div className="sx-sec">Sinistres non réglés · {sinListe.length}</div>
-              {sinListe.length === 0
-                ? <div className="sx-empty">{qn || canal !== "tous" ? "Aucun sinistre non réglé sur cette recherche." : "Aucun sinistre en cours."}</div>
-                : sinListe.map(renderItem)}
+              <h2 className="sv-grp">{clos.length} dossier(s) clos</h2>
+              {clos.length === 0 && <div className="sx-empty">Aucun dossier clos sur cette recherche.</div>}
+              {clos.map(ligne)}
             </>
-          ) : (
+          )}
+          {vue === "tout" && (
             <>
-              <div className="sx-sec">{tousListe.length} dossier(s)</div>
-              {tousListe.length === 0 && <div className="sx-empty">Aucun dossier sur cette recherche.</div>}
-              {tousListe.map(renderItem)}
+              <h2 className="sv-grp">{tout.length} dossier(s)</h2>
+              {tout.length === 0 && <div className="sx-empty">Aucun dossier sur cette recherche.</div>}
+              {tout.map(ligne)}
             </>
           )}
         </div>
 
         <aside className={`sx-panel ${sel ? "open" : ""}`} aria-label="Fiche du dossier">
-          {sel && <div className="sx-backdrop" onClick={() => setSel(null)} />}
+          {sel && <div className="sx-backdrop" onClick={() => ouvrir(null)} />}
           <div className="sx-sheet" ref={sheetRef}>
             {sel ? (
               <>
                 <div className="sx-sheet-head">
-                  <span>{sel.kind === "new" ? "Nouveau sinistre" : sel.kind === "gmail" ? "Réclamation Gmail" : "Sinistre"}</span>
-                  <button type="button" className="sx-close" onClick={() => setSel(null)} aria-label="Fermer la fiche">✕</button>
+                  <span>{sel.kind === "new" ? "Nouveau dossier" : sel.kind === "gmail" ? "Réclamation Gmail" : "Dossier saisi à la main"}</span>
+                  <button type="button" className="sx-close" onClick={() => ouvrir(null)} aria-label="Fermer la fiche">✕</button>
                 </div>
                 {sel.kind === "new" && (
-                  <SinistreForm
-                    onSave={async payload => { const id = await addSinistre(payload); if (id) setSel({ kind: "sin", id }); }}
-                    onCancel={() => setSel(null)} />
+                  <NouveauDossier today={today} par={par}
+                    onSave={async payload => { const id = await creerDossier(payload); if (id) ouvrir({ kind: "sinistre", id }); }}
+                    onCancel={() => ouvrir(null)} />
                 )}
-                {sel.kind === "gmail" && selItem && (
-                  <ReclamationDetail r={selItem}
-                    onSave={(patch, msg) => saveReclamation(selItem.id, patch, msg)}
-                    onCreateSinistre={sinistreDepuisReclamation}
-                    onOpenSinistre={id => setSel({ kind: "sin", id })} />
+                {sel.kind !== "new" && selDoc && (
+                  <FicheDossier key={`${sel.kind}:${selDoc.id}`} kind={sel.kind} doc={selDoc} today={today} par={par} fv={fs.fv}
+                    ecrire={ecrireDans(sel.kind, selDoc.id)}
+                    onPasUneReclamation={sel.kind === "gmail" ? () => pasUneReclamation(selDoc) : null}
+                    infos={sel.kind === "gmail" ? (
+                      <ReclamationInfos key={selDoc.id} r={selDoc}
+                        onSave={(patch, msg) => ecrireDans("gmail", selDoc.id)(patch, { msg })}
+                        onOpenSinistre={id => ouvrir({ kind: "sinistre", id })} />
+                    ) : (
+                      <SinistreInfos key={selDoc.id} s={selDoc}
+                        onUpdate={(patch, msg) => ecrireDans("sinistre", selDoc.id)(patch, { msg })}
+                        onDelete={() => supprimerSinistre(selDoc)}
+                        onOpenReclamation={id => ouvrir({ kind: "gmail", id })} />
+                    )} />
                 )}
-                {sel.kind === "sin" && selItem && (
-                  <SinistreDetail s={selItem}
-                    onUpdate={(patch, msg) => updateSinistre(selItem.id, patch, msg)}
-                    onDelete={() => deleteSinistre(selItem)}
-                    onOpenReclamation={id => setSel({ kind: "gmail", id })} />
-                )}
-                {sel.kind !== "new" && !selItem && <div className="sx-empty">Ce dossier n'existe plus.</div>}
+                {sel.kind !== "new" && !selDoc && <div className="sx-empty">Ce dossier n&apos;existe plus.</div>}
               </>
             ) : (
-              <div className="sx-placeholder">Choisis un dossier dans la liste pour le traiter ou le modifier.</div>
+              <div className="sx-placeholder">Choisis un dossier dans la liste pour voir son journal, noter un échange ou le clore.</div>
             )}
           </div>
         </aside>
       </div>
 
-      {toast && <div className={`sx-toast ${toast.kind}`} role="status" aria-live="polite">{toast.msg}</div>}
+      {toast && (
+        <div className={`sx-toast ${toast.kind}`} role={toast.kind === "bad" ? "alert" : "status"} aria-live="polite">
+          <span>{toast.msg}</span>
+          {toast.annuler && <button type="button" className="sv-toast-btn" onClick={toast.annuler}>Annuler</button>}
+          {toast.kind === "bad" && <button type="button" className="sv-toast-btn" onClick={() => setToast(null)} aria-label="Fermer le message">✕</button>}
+        </div>
+      )}
       <CodeModal {...codeModalProps} />
     </>
   );
 }
 
-// ---- Carte compacte de la liste ----
-function ItemRow({ it, selected, onOpen }) {
-  const r = it.raw;
-  const age = it.kind === "gmail" && it.ouvert ? joursDepuis(it.date) : null;
-  let badge;
-  if (it.kind === "gmail") {
-    badge = it.ouvert ? { cls: "bad", txt: "● Gmail · à traiter" }
-      : r.ignoree ? { cls: "ok", txt: "✓ Gmail · sans suite" } : { cls: "ok", txt: "✓ Gmail · traitée" };
-  } else badge = badgeSinistre(r);
-
+// ---- État de l'automatisme ----
+function SyncStatut({ sync, onForcer }) {
+  if (sync.etat === "attente") return null;
+  let txt;
+  if (sync.etat === "encours") txt = "Lecture des messages Hostaway…";
+  else if (sync.etat === "indispo") txt = "Lecture automatique des messages Hostaway indisponible pour le moment.";
+  else {
+    const r = sync.resultat || {};
+    const nb = !sync.saute && r.entrees ? ` · ${r.entrees} nouveau${r.entrees > 1 ? "x" : ""} message${r.entrees > 1 ? "s" : ""} ajouté${r.entrees > 1 ? "s" : ""} aux journaux` : "";
+    txt = `Messages Hostaway lus à ${heureCourte(sync.derniere)}${nb}.`;
+    if (r.erreurs && r.erreurs.length) txt += ` ${r.erreurs[0]}`;
+  }
   return (
-    <button type="button" className={`sx-item ${selected ? "sel" : ""} ${it.ouvert ? "is-open" : "is-closed"}`} onClick={onOpen} aria-current={selected || undefined}>
-      <span className="sx-i-badges">
-        <span className={`sx-b ${badge.cls}`}>{badge.txt}</span>
-        {it.kind === "gmail" && r.type && <span className="sx-b gr">{typeLabel(r.type)}</span>}
-        <span className={`sx-b ${it.canal === "direct" ? "vi" : "info"}`}>{plateformeLabel(it.canal)}</span>
-        {it.kind === "sin" && it.canal !== "direct" && r.reponseRapide && <span className="sx-b ok">Répondu vite</span>}
-      </span>
-      <span className="sx-i-who">{it.client}</span>
-      <span className="sx-i-meta">{[it.lieu, fmtFr(it.date)].filter(Boolean).join(" · ")}</span>
-      {it.motif && <span className="sx-i-txt">{it.motif}</span>}
-      <span className="sx-i-end">
-        {age != null && <span className={`sx-age ${ageCls(age)}`}>{age === 0 ? "aujourd'hui" : age === 1 ? "hier" : `il y a ${age} j`}</span>}
-        {it.montant != null && it.montant !== "" && (
-          <span className={`sx-amt ${it.kind === "sin" ? "neg" : ""}`}>{euros(it.montant)}{it.montantLbl && <small> {it.montantLbl}</small>}</span>
-        )}
-        <span className="sx-chev" aria-hidden="true">›</span>
-      </span>
+    <div className="sv-sync" role="status">
+      <span>{txt}</span>
+      {sync.etat !== "encours" && <button type="button" className="sx-linkbtn" onClick={onForcer}>Vérifier maintenant</button>}
+    </div>
+  );
+}
+
+// ---- Ligne de la liste ----
+function LigneDossier({ it, today, selected, onOpen }) {
+  const { doc, kind, g } = it;
+  const eff = dateEffective(doc, kind, today);
+  const retard = ecartJours(eff, today);
+  let quand;
+  let suite;
+  const motif = doc.resume || doc.motif || doc.motifSuggere || "";
+  switch (g) {
+    case "message": {
+      const m = trierJournal(doc.journal || []).filter(e => e.auto && e.sens === "client").pop();
+      quand = "nouveau message";
+      suite = m ? `Le client a écrit : « ${extrait(m.texte, 110)} »` : "Nouveau message du client";
+      break;
+    }
+    case "nouveau":
+      quand = retard > 0 ? `sans réponse depuis ${retard} j` : "reçu aujourd'hui";
+      suite = `Première réponse au client${motif ? ` · ${extrait(motif, 90)}` : ""}`;
+      break;
+    case "confirmer":
+      quand = "à confirmer";
+      suite = `Traitée${doc.traiteLe ? ` le ${fmtFr(doc.traiteLe)}` : ""} avant le suivi : c'est réglé ?${motif ? ` · ${extrait(motif, 70)}` : ""}`;
+      break;
+    case "clos":
+      quand = doc.clos ? `clos le ${dateCourte(jourDe(doc.clos.le))}` : "clos";
+      suite = doc.clos ? `${ISSUE_LABEL[doc.clos.issue] || "Clos"}${doc.clos.comment ? ` · ${extrait(doc.clos.comment, 80)}` : ""}` : (motif ? extrait(motif, 100) : "Clos avant le suivi");
+      break;
+    default:
+      quand = quandTexte(eff, today);
+      suite = doc.etape ? `${doc.etape.quoi}${doc.etape.attente ? ` · ${ATTENTE_TEXTE[doc.etape.attente]}` : ""}` : "Aucune étape fixée : à planifier";
+  }
+  const lieu = kind === "gmail" ? doc.logement : [doc.residence, doc.appartement].filter(Boolean).join(" ");
+  const etat = badgeEtat(doc, kind, today).txt;
+  return (
+    <button type="button" className={`sv-row g-${g} ${selected ? "sel" : ""}`} onClick={onOpen} aria-current={selected || undefined}
+      aria-label={`${doc.client || "Client inconnu"}, ${etat}. ${suite}`}>
+      <span className="sv-r-who"><b>{doc.client || "Client inconnu"}</b><span className="sv-r-meta">{[lieu, plateformeLabel(it.canal)].filter(Boolean).map(x => ` · ${x}`).join("")}</span></span>
+      <span className={`sv-r-when g-${g}`}>{quand}</span>
+      <span className="sv-r-next"><span aria-hidden="true">{g === "clos" ? "✓" : "→"}</span><span>{suite}</span></span>
     </button>
   );
 }
 
-// ---- Fiche d'un sinistre ----
-function SinistreDetail({ s, onUpdate, onDelete, onOpenReclamation }) {
-  const c = canalSinistre(s);
+// ---- Montant, plateforme et infos d'un dossier saisi à la main ----
+function SinistreInfos({ s, onUpdate, onDelete, onOpenReclamation }) {
+  const c = canalDossier("sinistre", s);
   const direct = c === "direct";
   const st = statutPlateforme(s);
   const init = () => ({ motif: s.motif || "", montant: s.montant ?? "", note: s.note || "", date: s.date || "" });
   const [f, setF] = useState(init);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setF(init()); setErr(""); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const dirty = f.motif !== (s.motif || "") || String(f.montant ?? "") !== String(s.montant ?? "") || f.note !== (s.note || "") || f.date !== (s.date || "");
-  const badge = badgeSinistre(s);
 
   async function enregistrer() {
     const m = parseMontant(f.montant);
     if (!f.motif.trim()) { setErr("La cause est obligatoire."); return; }
     if (m != null && (isNaN(m) || m < 0)) { setErr("Montant invalide."); return; }
     setErr(""); setBusy(true);
-    await onUpdate({ motif: f.motif.trim(), montant: m, note: f.note.trim(), date: f.date || s.date }, "Modifications enregistrées.");
+    const r = await onUpdate({ motif: f.motif.trim(), montant: m, note: f.note.trim(), date: f.date || s.date }, "Modifications enregistrées.");
     setBusy(false);
+    if (r !== true) setErr(r || "Enregistrement impossible.");
   }
 
   return (
-    <div className="sx-detail">
-      <div className="sx-d-badges">
-        <span className={`sx-b ${badge.cls}`}>{badge.txt}</span>
-        <span className={`sx-b ${direct ? "vi" : "info"}`}>{plateformeLabel(c)}</span>
-      </div>
-      <h2 className="sx-d-title">{s.client}</h2>
-      <div className="sx-d-meta">
-        {[[s.residence, s.appartement].filter(Boolean).join(" "), s.reservation && `résa ${s.reservation}`].filter(Boolean).join(" · ") || "Logement non renseigné"}
-        {s.arrivee && <><br />Séjour du {fmtFr(s.arrivee)} au {fmtFr(s.depart)}</>}
-      </div>
+    <div className="sx-form">
       {s.reclamationId && (
-        <p className="sx-d-link"><button type="button" className="sx-linkbtn" onClick={() => onOpenReclamation(s.reclamationId)}>Voir la réclamation Gmail ›</button></p>
+        <p className="sx-d-link"><button type="button" className="sx-linkbtn" onClick={() => onOpenReclamation(s.reclamationId)}>Voir la réclamation Gmail liée ›</button></p>
       )}
-
-      <div className="sx-fld">
-        <div className="sx-lbl">Problème réglé ?</div>
-        <div className="sx-yn" role="group">
-          <button type="button" className={`sx-btn ${!s.problemeRegle ? "on-warn" : ""}`} aria-pressed={!s.problemeRegle}
-            onClick={() => s.problemeRegle && onUpdate({ problemeRegle: false }, "Remis en « non réglé ».")}>Non réglé</button>
-          <button type="button" className={`sx-btn ${s.problemeRegle ? "on-ok" : ""}`} aria-pressed={!!s.problemeRegle}
-            onClick={() => !s.problemeRegle && onUpdate({ problemeRegle: true }, "Sinistre réglé.")}>Réglé</button>
-        </div>
-      </div>
-
       {!direct && (
         <>
           <div className="sx-fld">
@@ -437,41 +470,37 @@ function SinistreDetail({ s, onUpdate, onDelete, onOpenReclamation }) {
           </label>
         </>
       )}
-
-      <div className="sx-form sx-edit">
-        <div className="sx-fld">
-          <label className="sx-lbl" htmlFor={`sm-${s.id}`}>Cause / motif</label>
-          <textarea id={`sm-${s.id}`} rows={2} value={f.motif} onChange={e => setF({ ...f, motif: e.target.value })} />
-        </div>
-        <div className="sx-2col">
-          <div className="sx-fld">
-            <label className="sx-lbl" htmlFor={`sa-${s.id}`}>Montant remboursé (€)</label>
-            <input id={`sa-${s.id}`} inputMode="decimal" value={f.montant ?? ""} onChange={e => setF({ ...f, montant: e.target.value })} />
-          </div>
-          <div className="sx-fld">
-            <label className="sx-lbl" htmlFor={`sd-${s.id}`}>Date</label>
-            <input id={`sd-${s.id}`} type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
-          </div>
-        </div>
-        <div className="sx-fld">
-          <label className="sx-lbl" htmlFor={`sn-${s.id}`}>Note <span className="sx-opt">(facultatif)</span></label>
-          <textarea id={`sn-${s.id}`} rows={2} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} />
-        </div>
-        {err && <div className="sx-err">{err}</div>}
-        {dirty && (
-          <div className="sx-foot">
-            <button type="button" className="sx-btn" onClick={() => { setF(init()); setErr(""); }} disabled={busy}>Annuler</button>
-            <button type="button" className="sx-btn pri" onClick={enregistrer} disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
-          </div>
-        )}
+      <div className="sx-fld">
+        <label className="sx-lbl" htmlFor={`sm-${s.id}`}>Cause / motif</label>
+        <textarea id={`sm-${s.id}`} rows={2} value={f.motif} onChange={e => setF({ ...f, motif: e.target.value })} />
       </div>
-
-      <button type="button" className="sx-delete" onClick={onDelete}>Supprimer ce sinistre…</button>
+      <div className="sx-2col">
+        <div className="sx-fld">
+          <label className="sx-lbl" htmlFor={`sa-${s.id}`}>Montant remboursé (€)</label>
+          <input id={`sa-${s.id}`} inputMode="decimal" value={f.montant ?? ""} onChange={e => setF({ ...f, montant: e.target.value })} />
+        </div>
+        <div className="sx-fld">
+          <label className="sx-lbl" htmlFor={`sd-${s.id}`}>Date du signalement</label>
+          <input id={`sd-${s.id}`} type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />
+        </div>
+      </div>
+      <div className="sx-fld">
+        <label className="sx-lbl" htmlFor={`sn-${s.id}`}>Note <span className="sx-opt">(facultatif)</span></label>
+        <textarea id={`sn-${s.id}`} rows={2} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} />
+      </div>
+      {err && <div className="sx-err" role="alert">{err}</div>}
+      {dirty && (
+        <div className="sx-foot">
+          <button type="button" className="sx-btn" onClick={() => { setF(init()); setErr(""); }} disabled={busy}>Annuler</button>
+          <button type="button" className="sx-btn pri" onClick={enregistrer} disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
+        </div>
+      )}
+      <button type="button" className="sx-delete" onClick={onDelete}>Supprimer ce dossier…</button>
     </div>
   );
 }
 
-// ---- Formulaire de création ----
+// ---- Nouveau dossier (saisi à la main) ----
 const GERE = [
   { value: "booking", label: "Booking" },
   { value: "airbnb", label: "Airbnb" },
@@ -480,7 +509,7 @@ const GERE = [
   { value: "direct", label: "En direct" },
 ];
 
-function SinistreForm({ onSave, onCancel }) {
+function NouveauDossier({ today, par, onSave, onCancel }) {
   const [clientMode, setClientMode] = useState("hostaway"); // hostaway | manuel
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -492,7 +521,9 @@ function SinistreForm({ onSave, onCancel }) {
   const [montant, setMontant] = useState("");
   const [gere, setGere] = useState("booking");
   const [note, setNote] = useState("");
-  const [date, setDate] = useState(isoDay(new Date()));
+  const [date, setDate] = useState(today);
+  const [fait, setFait] = useState("");
+  const [etape, setEtape] = useState(() => etapeInitiale({ quoi: "", attente: "nous", jours: 1, today }));
   const [errs, setErrs] = useState({});
   const [busy, setBusy] = useState(false);
   const timer = useRef(null);
@@ -525,13 +556,18 @@ function SinistreForm({ onSave, onCancel }) {
   async function submit() {
     const client = clientMode === "hostaway" ? (picked?.client || "") : manualClient.trim();
     const m = parseMontant(montant);
-    const e = {};
+    const e = erreursEtape(etape, today);
     if (!client) e.client = clientMode === "hostaway" ? "Choisis une réservation dans la liste." : "Saisis le nom du client.";
     if (!motif.trim()) e.motif = "La cause est obligatoire.";
     if (m != null && (isNaN(m) || m < 0)) e.montant = "Montant invalide.";
     setErrs(e);
     if (Object.keys(e).length) return;
     setBusy(true);
+    const maintenant = new Date();
+    const canalEntree = ["booking", "airbnb", "expedia"].includes(gere) ? gere : "telephone";
+    const journal = fait.trim()
+      ? [nouvelleEntree({ type: "action", canal: canalEntree, texte: fait, par, maintenant })]
+      : [];
     await onSave({
       date,
       clientMode,
@@ -550,6 +586,10 @@ function SinistreForm({ onSave, onCancel }) {
       reponseRapide: false,
       statutPlateforme: "non_ouvert",
       note: note.trim(),
+      journal,
+      etape: { quoi: etape.quoi.trim(), attente: etape.attente },
+      suiviLe: etape.suiviLe,
+      creePar: par || "",
     });
     setBusy(false);
   }
@@ -589,32 +629,33 @@ function SinistreForm({ onSave, onCancel }) {
               )}
             </>
           )}
-          {errs.client && <div className="sx-err">{errs.client}</div>}
+          {picked && <div className="sx-hint">Les messages Hostaway de cette réservation seront lus automatiquement.</div>}
+          {errs.client && <div className="sx-err" role="alert">{errs.client}</div>}
         </div>
       ) : (
         <div className="sx-fld">
           <label className="sx-lbl" htmlFor="sf-c">Nom du client</label>
           <input id="sf-c" value={manualClient} onChange={e => { setManualClient(e.target.value); setErrs(x => ({ ...x, client: "" })); }} />
-          {errs.client && <div className="sx-err">{errs.client}</div>}
+          {errs.client && <div className="sx-err" role="alert">{errs.client}</div>}
         </div>
       )}
 
       <div className="sx-fld">
-        <label className="sx-lbl" htmlFor="sf-m">Cause / motif <span className="sx-req">(obligatoire)</span></label>
+        <label className="sx-lbl" htmlFor="sf-m">Problème signalé <span className="sx-req">(obligatoire)</span></label>
         <input id="sf-m" value={motif} onChange={e => { setMotif(e.target.value); setErrs(x => ({ ...x, motif: "" })); }} />
         <div className="sx-hint">Exemples : chauffage en panne, ménage insuffisant.</div>
-        {errs.motif && <div className="sx-err">{errs.motif}</div>}
+        {errs.motif && <div className="sx-err" role="alert">{errs.motif}</div>}
       </div>
 
       <div className="sx-2col">
         <div className="sx-fld">
-          <label className="sx-lbl" htmlFor="sf-a">Montant remboursé (€)</label>
-          <input id="sf-a" inputMode="decimal" value={montant} onChange={e => { setMontant(e.target.value); setErrs(x => ({ ...x, montant: "" })); }} />
-          {errs.montant && <div className="sx-err">{errs.montant}</div>}
+          <label className="sx-lbl" htmlFor="sf-d">Date du signalement</label>
+          <input id="sf-d" type="date" value={date} onChange={e => setDate(e.target.value)} />
         </div>
         <div className="sx-fld">
-          <label className="sx-lbl" htmlFor="sf-d">Date de la réclamation</label>
-          <input id="sf-d" type="date" value={date} onChange={e => setDate(e.target.value)} />
+          <label className="sx-lbl" htmlFor="sf-a">Montant remboursé (€) <span className="sx-opt">(si déjà connu)</span></label>
+          <input id="sf-a" inputMode="decimal" value={montant} onChange={e => { setMontant(e.target.value); setErrs(x => ({ ...x, montant: "" })); }} />
+          {errs.montant && <div className="sx-err" role="alert">{errs.montant}</div>}
         </div>
       </div>
 
@@ -629,13 +670,20 @@ function SinistreForm({ onSave, onCancel }) {
       </div>
 
       <div className="sx-fld">
+        <label className="sx-lbl" htmlFor="sf-f">Ce qui a déjà été dit ou fait <span className="sx-opt">(facultatif, première ligne du journal)</span></label>
+        <textarea id="sf-f" rows={2} value={fait} onChange={e => setFait(e.target.value)} placeholder="Ex. : excuses, radiateur d'appoint apporté, technicien demandé" />
+      </div>
+
+      <ChampsEtape id="sf-e" valeur={etape} onChange={v => { setEtape(v); setErrs(x => ({ ...x, quoi: "", suiviLe: "", attente: "" })); }} erreurs={errs} today={today} />
+
+      <div className="sx-fld">
         <label className="sx-lbl" htmlFor="sf-n">Note <span className="sx-opt">(facultatif)</span></label>
         <input id="sf-n" value={note} onChange={e => setNote(e.target.value)} />
       </div>
 
       <div className="sx-foot">
         <button type="button" className="sx-btn" onClick={onCancel} disabled={busy}>Annuler</button>
-        <button type="button" className="sx-btn pri" onClick={submit} disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer le sinistre"}</button>
+        <button type="button" className="sx-btn pri" onClick={submit} disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer le dossier"}</button>
       </div>
     </div>
   );

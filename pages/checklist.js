@@ -14,6 +14,7 @@ import StaffBar from "../components/StaffBar";
 import CodeModal from "../components/CodeModal";
 import { useCodeGate } from "../hooks/useCodeGate";
 import { useInterrupteur5h } from "../hooks/useEcheance";
+import SuiviDuJour from "../components/suivi/SuiviDuJour";
 
 // Code admin pour ajouter/modifier/supprimer une ligne de tâche du planning.
 // Distinct du code de suppression 2305 utilisé ailleurs — celui-ci ouvre un vrai
@@ -319,6 +320,7 @@ function Checklist() {
 
       <div className="menage-page">
         <div className="recap checklist-recap">
+          {isToday && <SuiviDuJour />}
           <div className="resid">
             <div className="resid-head"><span className="resid-name">Planning journalier — Matin</span></div>
             <div className="tbl-wrap"><table className="tbl">

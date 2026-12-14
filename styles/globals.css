@@ -623,6 +623,15 @@ body {
   font-size: 13px; border-bottom: 1px solid #f0f0f0;
 }
 .more-link:hover { background: #f4f6f8; }
+/* Pastille « suivis clients à faire » (onglet Sinistres, « Plus ▾ », « Menu ») */
+.nav-badge {
+  display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px;
+  border-radius: 9px; background: var(--warn); color: #fff; vertical-align: 1px;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.nav-badge.late { background: var(--bad); }
+.nav-vh { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.more-link .nav-badge { float: right; margin-top: 1px; }
 
 @media screen and (max-width: 768px) {
   .main-nav { padding: 0 6px; }
@@ -1630,6 +1639,8 @@ body {
   }
   .mobile-nav-link:active { background: #f4f6f8; }
   .mobile-nav-link.active { border-left-color: var(--accent); background: var(--info-bg); color: var(--accent); font-weight: 700; }
+  .mobile-nav-link .nav-badge { margin-left: auto; min-width: 22px; height: 22px; line-height: 22px; border-radius: 11px; font-size: 12.5px; }
+  .mobile-nav-btn .nav-badge { margin-left: 0; }
 
   /* --- Barre d'outils (bleue, en haut de chaque page) --- */
   .toolbar { padding: 10px var(--page-pad); gap: 8px; align-items: stretch; }
@@ -2724,4 +2735,177 @@ button.nk-danger.solid:hover:not(:disabled) { background: #991b1b; }
 @media print {
   .sx-panel, .sx-toast, .sx-bar { display: none !important; }
   .sx-item { break-inside: avoid; border-left-width: 1px; }
+}
+
+/* =====================================================================
+   SUIVI DES DOSSIERS (pages/sinistres.js, components/suivi/*)
+   Liste par urgence, fiche avec prochaine étape, journal et gestes.
+   Préfixe sv- ; s'appuie sur le bloc sx- ci-dessus.
+   ===================================================================== */
+@media screen {
+  /* Ligne de la liste : qui · quand / prochaine étape */
+  .sv-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who when" "next next";
+    gap: 3px 12px; width: 100%; text-align: left; font: inherit; color: var(--ink);
+    background: #fff; border: 1px solid var(--border); border-left: 4px solid #c5ccd5; border-radius: 10px;
+    padding: 9px 12px; margin: 0 0 6px; cursor: pointer; touch-action: manipulation;
+    transition: border-color .15s, box-shadow .15s, background-color .15s;
+  }
+  .sv-row:hover { border-color: #b9c3cf; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
+  .sv-row.sel { background: var(--info-bg); border-color: var(--accent); }
+  .sv-row.g-message { border-left-color: #7a3d99; }
+  .sv-row.g-nouveau { border-left-color: var(--info); }
+  .sv-row.g-retard { border-left-color: var(--bad); }
+  .sv-row.g-aujourdhui, .sv-row.g-confirmer { border-left-color: var(--warn); }
+  .sv-row.g-clos { border-left-color: var(--ok); }
+  .sv-r-who { grid-area: who; min-width: 0; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+  .sv-r-who b { font-weight: 700; }
+  .sv-r-meta { font-size: 12.5px; color: var(--muted); }
+  .sv-r-when { grid-area: when; align-self: start; font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; padding-top: 1px; }
+  .sv-r-when.g-message { color: #7a3d99; }
+  .sv-r-when.g-nouveau { color: var(--info); }
+  .sv-r-when.g-retard { color: var(--bad); }
+  .sv-r-when.g-aujourdhui, .sv-r-when.g-confirmer { color: var(--warn); }
+  .sv-r-when.g-clos { color: var(--ok); }
+  .sv-r-next { grid-area: next; display: flex; gap: 6px; min-width: 0; font-size: 13.5px; line-height: 1.4; color: #3d4652; }
+  .sv-r-next > span:first-child { flex: none; color: #8a939e; }
+  .sv-r-next > span:last-child { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+  /* Titres de groupe : pastille de couleur + libellé en clair */
+  .sv-grp { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: #3d4652; text-transform: uppercase; letter-spacing: .04em; margin: 18px 2px 8px; }
+  .sv-grp::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: #c5ccd5; }
+  .sv-grp.g-message::before { background: #7a3d99; }
+  .sv-grp.g-nouveau::before { background: var(--info); }
+  .sv-grp.g-retard::before { background: var(--bad); }
+  .sv-grp.g-aujourdhui::before, .sv-grp.g-confirmer::before { background: var(--warn); }
+  .sx-main > section:first-of-type .sv-grp { margin-top: 10px; }
+
+  .sv-seg-n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 10px; background: #cfd6df; color: #2f3742; font-size: 11.5px; line-height: 18px; text-align: center; }
+  .sx-seg button.on .sv-seg-n { background: var(--info-bg); color: var(--accent); }
+
+  .sv-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 12.5px; color: var(--muted); margin: -6px 2px 10px; }
+  .sv-sync .sx-linkbtn { font-size: 12.5px; }
+  .sx-empty .sx-btn { margin-top: 10px; }
+
+  /* Fiche : lien Hostaway */
+  .sv-lien { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+  .sv-lien-txt.ok { color: var(--ok); }
+  .sv-lien-txt.ok::before { content: "✓ "; }
+  .sv-lien-form { flex: 1 1 100%; margin: 6px 0 4px; padding: 10px; background: #f6f8fa; border-radius: 8px; }
+  .sv-inline { display: flex; gap: 8px; }
+  .sv-inline input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--field-border); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 15px; background: #fff; color: var(--ink); }
+
+  /* Bandeaux d'action */
+  .sv-banner { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+  .sv-banner .sx-row-btns { margin-top: 8px; }
+  .sv-banner.vi { background: #f6f0fb; border-color: #dcc7ec; }
+  .sv-banner.info { background: var(--info-bg); border-color: var(--info-line); }
+  .sv-banner.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+
+  /* Prochaine étape */
+  .sv-next { margin-top: 12px; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--border); border-left: 4px solid var(--warn); border-radius: 10px; }
+  .sv-next small { display: block; font-size: 12.5px; color: var(--muted); }
+  .sv-what { font-size: 16px; font-weight: 700; line-height: 1.35; margin: 2px 0; overflow-wrap: anywhere; }
+  .sv-next-c { font-size: 13.5px; color: #3d4652; overflow-wrap: anywhere; }
+  .sv-next .sx-linkbtn { margin-top: 2px; }
+  .sv-next.late { background: var(--bad-bg); border-color: var(--bad-line); border-left-color: var(--bad); }
+  .sv-next.late small { color: var(--bad); font-weight: 700; }
+  .sv-next.clos { background: var(--ok-bg); border-color: var(--ok-line); border-left-color: var(--ok); }
+  .sv-replan { margin-top: 12px; padding: 2px 12px 12px; border: 1px solid var(--info-line); border-left: 4px solid var(--accent); border-radius: 10px; background: #fbfcfe; }
+
+  /* Onglets de la fiche : colonnes égales, libellés sur deux lignes si besoin (jamais de défilement) */
+  .sv-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 16px 0 12px; border-bottom: 1px solid var(--border); }
+  .sv-tabs button { border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.25; color: #4a5360; min-height: 46px; padding: 6px 6px; text-align: center; cursor: pointer; touch-action: manipulation; }
+  .sv-tabs button:hover { color: var(--accent); background: #f4f6f9; }
+  .sv-tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Journal */
+  .sv-tl { list-style: none; margin: 0; padding: 0 0 0 20px; position: relative; }
+  .sv-tl::before { content: ""; position: absolute; left: 6px; top: 8px; bottom: 8px; width: 2px; background: #e3e7ec; border-radius: 1px; }
+  .sv-e { position: relative; padding: 0 0 14px; }
+  .sv-e::before { content: ""; position: absolute; left: -19px; top: 4px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 2px solid #9aa3ae; }
+  .sv-e.client::before { background: #7a3d99; border-color: #7a3d99; }
+  .sv-e.nous::before { background: var(--accent); border-color: var(--accent); }
+  .sv-e.auto::before { border-style: dashed; background: #fff; }
+  .sv-e.debut::before { border-color: #4a5360; }
+  .sv-e.gap::before { border-color: var(--warn); }
+  .sv-e-h { font-size: 12px; color: var(--muted); }
+  .sv-e-badges { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 4px; }
+  .sv-e-t { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .sv-e.client .sv-e-t { background: #f6f0fb; border-radius: 8px; padding: 6px 10px; }
+  .sv-e.gap .sv-e-t { color: var(--warn); font-style: italic; font-size: 13px; }
+  .sv-vide { display: grid; justify-items: center; gap: 10px; color: var(--muted); font-size: 14px; text-align: center; padding: 6px 10px 4px; }
+
+  /* Formulaires du suivi */
+  .sv-form { margin-top: 2px; }
+  .sv-sep { display: flex; align-items: center; gap: 8px; margin: 20px 0 0; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .sv-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .sv-err-save { margin-top: 12px; }
+  .sv-etape { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
+  .sv-etape > legend { padding: 0; margin-bottom: 0; }
+  .sv-fld-tight { margin-top: 8px; }
+  .sv-sublbl { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .sv-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .sv-sugg-b { min-height: 34px; padding: 0 11px; border: 1px dashed var(--field-border); border-radius: 999px; background: #fff; font: inherit; font-size: 13px; color: #3d4652; cursor: pointer; touch-action: manipulation; text-align: left; }
+  .sv-sugg-b:hover { border-color: var(--accent); color: var(--accent); }
+  .sv-sugg-b.on { border-style: solid; border-color: var(--accent); background: var(--info-bg); color: var(--accent); font-weight: 600; }
+  .sv-date { display: inline-flex; }
+  .sv-date input { min-height: 40px; border: 1px solid var(--field-border); border-radius: 999px; padding: 0 12px; font: inherit; font-size: 14px; background: #fff; color: var(--ink); }
+  .sv-vh { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+  /* Vérifications avant clôture : libellé, puis trois choix égaux */
+  .sv-vrow { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid #eef0f3; }
+  .sv-vlbl { font-size: 14px; font-weight: 600; }
+  .sv-vlbl small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  .sv-vnote { display: block; color: var(--ok) !important; }
+  .sv-vseg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: #e3e7ec; border-radius: 9px; padding: 3px; }
+  .sv-vb { min-height: 40px; border: 0; border-radius: 7px; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: #3d4652; cursor: pointer; touch-action: manipulation; padding: 0 6px; }
+  .sv-vb.on { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .14); }
+  .sv-vb.on::before { content: "✓ "; }
+  .sv-vb.on.fait { color: var(--ok); }
+  .sv-vb.on.pas_encore { color: var(--warn); }
+  .sv-vb.on.pas_encore::before { content: "! "; }
+
+  /* Infos repliées (remboursement, plateforme) */
+  .sv-infos { margin-top: 18px; border-top: 1px solid var(--border); }
+  .sv-infos > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); }
+  .sv-infos[open] > summary { margin-bottom: -6px; }
+
+  /* Ligne de la Check-list : suivis clients du jour */
+  .sv-jour { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 10px 14px; min-height: 48px; border: 1px solid var(--warn-line); border-radius: 10px; background: var(--warn-bg); color: #5c3a00; font-size: 14px; text-decoration: none; }
+  .sv-jour.late { border-color: var(--bad-line); background: var(--bad-bg); color: #7f1d1d; }
+  .sv-jour:hover .sv-jour-go { text-decoration: underline; }
+  .sv-jour-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--warn); color: #fff; font-size: 13px; font-weight: 800; }
+  .sv-jour.late .sv-jour-ico { background: var(--bad); }
+  .sv-jour-t { flex: 1; min-width: 0; }
+  .sv-jour-go { flex: none; font-weight: 700; color: var(--accent); white-space: nowrap; }
+
+  /* Message bref avec « Annuler » */
+  .sx-toast { display: flex; align-items: center; gap: 12px; }
+  .sv-toast-btn { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .65); border-radius: 8px; background: transparent; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .sv-toast-btn:hover { background: rgba(255, 255, 255, .14); }
+
+  /* Ordinateur : fiche plus large, la liste garde au moins ~620 px */
+  @media (min-width: 1024px) {
+    .sx-page.sv-page { grid-template-columns: minmax(0, 1fr) clamp(400px, 36vw, 560px); }
+  }
+
+  @media (max-width: 640px) {
+    .sv-row { padding: 10px 12px; }
+    .sv-inline input, .sv-date input { font-size: 16px; }
+    .sv-tabs button { font-size: 13px; padding: 6px 4px; }
+  }
+
+  @media (pointer: coarse) {
+    .sx-linkbtn, .sv-sugg-b, .sv-date input, .sv-vb, .sv-toast-btn { min-height: 44px; }
+    .sv-tabs button { min-height: 48px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sv-row { transition: none; }
+  }
+}
+@media print {
+  .sv-sync, .sv-tabs, .sv-jour { display: none !important; }
+  .sv-row { break-inside: avoid; border-left-width: 1px; }
 }
