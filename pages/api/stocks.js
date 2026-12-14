@@ -4,7 +4,7 @@
 //   POST : saisie de l'état des stocks (comptage) ou d'une livraison (réception),
 //          tout le personnel. Date imposée = aujourd'hui (sauf admin).
 // Le reste (articles, commandes, suppressions) passe par /api/admin/stocks.
-import { verifySession } from "../../lib/hostaway";
+import { sessionActive } from "../../lib/utilisateursStore";
 import { isAdminRequest } from "../../lib/adminAuth";
 import { lireStocks, modifierStocks } from "../../lib/stocksStore";
 import { nomConnecte } from "../../lib/utilisateursStore";
@@ -16,7 +16,7 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET, POST");
     return res.status(405).json({ error: "Méthode non autorisée." });
   }
-  if (!verifySession(req)) return res.status(401).json({ error: "Session terminée : ressaisis le code d'accès." });
+  if (!(await sessionActive(req))) return res.status(401).json({ error: "Session terminée : ressaisis le code d'accès." });
   res.setHeader("Cache-Control", "no-store");
   const admin = isAdminRequest(req);
   try {

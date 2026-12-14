@@ -8,14 +8,15 @@
 // arrière, 6 mois en avant) et on filtre le nom du client côté serveur, avant
 // de renvoyer une liste courte au client.
 
-import { verifySession, getAccessToken, isActive, fetchReservations } from "../../lib/hostaway";
+import { getAccessToken, isActive, fetchReservations } from "../../lib/hostaway";
+import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
 
 export default async function handler(req, res) {
   if (req.method !== "GET") return res.status(405).json({ error: "Lecture seule." });
-  if (!verifySession(req)) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
+  if (!(await sessionActive(req))) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
 
   const accountId = process.env.HOSTAWAY_ACCOUNT_ID;
   const apiKey = process.env.HOSTAWAY_API_KEY;

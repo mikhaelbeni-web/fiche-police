@@ -3,7 +3,8 @@
 // Numéro d'appartement et tarifs résolus via lib/apartments.js (table statique +
 // résolution multi-unit via reservationUnit), avec repli sur les tags Hostaway.
 
-import { verifySession, getAccessToken, getListingMap, isActive, fetchReservations } from "../../lib/hostaway";
+import { getAccessToken, getListingMap, isActive, fetchReservations } from "../../lib/hostaway";
+import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
 
 export default async function handler(req, res) {
@@ -11,7 +12,7 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Lecture seule." });
   }
-  if (!verifySession(req)) {
+  if (!(await sessionActive(req))) {
     return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
   }
 
