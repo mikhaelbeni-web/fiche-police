@@ -7,9 +7,9 @@
 // relance » rédige le texte, une personne l'envoie.
 import { useState, useRef } from "react";
 import {
-  TYPES_ECHANGE, CANAUX, ISSUES, ISSUE_LABEL, VERIFS, VERIF_VALEURS, MAX_RELANCES, ATTENTE_TEXTE,
-  groupeDossier, dateEffective, quandTexte, ecartJours, dateCourte, jourDe, trierJournal, relancesSansReponse,
-  nouvelleEntree, texteRelance, extrait, canalHostaway, debutDossier,
+  TYPES_ECHANGE, CANAUX, ISSUES, ISSUE_LABEL, VERIFS, VERIF_VALEURS, MAX_RELANCES, ATTENTE_TEXTE, ETAPES_GENERIQUES,
+  ETAPE_PREMIERE_REPONSE, groupeDossier, dateEffective, quandTexte, ecartJours, dateCourte, jourDe, trierJournal,
+  relancesSansReponse, nouvelleEntree, texteRelance, extrait, canalHostaway, debutDossier, etapeAffichee,
 } from "../../lib/suivi";
 import {
   patchNoter, patchReplanifier, patchVu, patchClore, patchAnnulerCloture, patchLier, texteCloture, texteEtape,
@@ -25,7 +25,6 @@ const QUOI_PAR_TYPE = {
   relance: "Relancer le client si pas de réponse",
 };
 const JOURS_PAR_ATTENTE = { client: 2, nous: 1, plateforme: 3, prestataire: 2 };
-const ETAPES_GENERIQUES = new Set(["Première réponse au client", "Fixer la prochaine étape"]);
 
 export function canalDossier(kind, doc) {
   if (kind === "gmail") return doc.plateforme || "autre";
@@ -426,6 +425,7 @@ export default function FicheDossier({ kind, doc, today, par, fv, ecrire, infos,
   const debut = debutDossier(doc, kind);
   const dernierMsg = trierJournal(journal).filter(e => e.auto && e.sens === "client").pop();
   const relances = relancesSansReponse(journal);
+  const etape = etapeAffichee(doc) || (b.g === "nouveau" ? { quoi: ETAPE_PREMIERE_REPONSE, attente: "nous" } : null);
   const fini = () => { setOnglet("journal"); setReplan(false); };
 
   const onglets = clos
@@ -531,10 +531,10 @@ export default function FicheDossier({ kind, doc, today, par, fv, ecrire, infos,
           titre={b.g === "confirmer" ? "Ce qu'il reste à faire" : "Nouvelle prochaine étape"} />
       ) : b.g !== "confirmer" && (
         <div className={`sv-next ${b.g === "retard" || (b.g === "nouveau" && b.cls === "bad") ? "late" : ""}`}>
-          {doc.etape || b.g === "nouveau" ? (
+          {etape ? (
             <>
-              <small>Prochaine étape · {quandTexte(dateEffective(doc, kind, today), today)} · {ATTENTE_TEXTE[(doc.etape && doc.etape.attente) || "nous"]}</small>
-              <div className="sv-what">{doc.etape ? doc.etape.quoi : "Première réponse au client"}</div>
+              <small>Prochaine étape · {quandTexte(dateEffective(doc, kind, today), today)} · {ATTENTE_TEXTE[etape.attente || "nous"]}</small>
+              <div className="sv-what">{etape.quoi}</div>
             </>
           ) : (
             <>

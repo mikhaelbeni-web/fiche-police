@@ -279,3 +279,16 @@ test("message vu, lien de réservation, texte d'étape", () => {
   assert.deepEqual(e.patchLier({ reservation: null, par: "Inès", maintenant: M }), { hostaway: { aucun: true, par: "Inès", lieLe: M.toISOString() } });
   assert.match(e.texteEtape(ETAPE, "2026-12-16"), /^Relancer le client si pas de réponse le mer\. 16\/12, en attente du client$/);
 });
+
+test("étape affichée : une réponse déjà partie remplace « Première réponse au client »", async () => {
+  const S = await import("../lib/suivi.js");
+  const base = { etape: { quoi: S.ETAPE_PREMIERE_REPONSE, attente: "nous" }, suiviLe: "2026-12-10" };
+  assert.deepEqual(S.etapeAffichee(base), base.etape, "rien envoyé : l'étape reste");
+  const detectee = { ...base, journal: [{ id: "h_1", le: "2026-12-11T09:00:00.000Z", auto: true, sens: "nous", type: "reponse" }] };
+  assert.equal(S.etapeAffichee(detectee).quoi, "Réponse envoyée : fixer la prochaine étape");
+  const clientSeul = { ...base, journal: [{ id: "h_2", le: "2026-12-11T09:00:00.000Z", auto: true, sens: "client", type: "client" }] };
+  assert.equal(S.etapeAffichee(clientSeul).quoi, S.ETAPE_PREMIERE_REPONSE, "un message du client n'est pas une réponse");
+  const vraie = { etape: { quoi: "Rappeler le client", attente: "nous" }, journal: detectee.journal };
+  assert.equal(S.etapeAffichee(vraie).quoi, "Rappeler le client");
+  assert.equal(S.etapeAffichee({}), null);
+});

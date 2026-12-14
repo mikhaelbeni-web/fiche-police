@@ -24,6 +24,7 @@ import ChampsEtape, { etapeInitiale, erreursEtape } from "../components/suivi/Ch
 import {
   GROUPES, ISSUE_LABEL, ATTENTE_TEXTE, aujourdhui, groupeDossier, comparerDossiers, chiffresSuivi, dateEffective,
   ecartJours, dateCourte, jourDe, quandTexte, trierJournal, extrait, sansAccents, nouvelleEntree, debutDossier,
+  etapeAffichee,
 } from "../lib/suivi";
 import { patchClore, patchAnnulerCloture, texteCloture } from "../lib/suiviEcriture";
 import { declencherSync, signalerMajSuivi } from "../lib/suiviClient";
@@ -411,9 +412,11 @@ function LigneDossier({ it, today, selected, onOpen }) {
       quand = doc.clos ? `clos le ${dateCourte(jourDe(doc.clos.le))}` : "clos";
       suite = doc.clos ? `${ISSUE_LABEL[doc.clos.issue] || "Clos"}${doc.clos.comment ? ` · ${extrait(doc.clos.comment, 80)}` : ""}` : (motif ? extrait(motif, 100) : "Clos avant le suivi");
       break;
-    default:
+    default: {
+      const et = etapeAffichee(doc);
       quand = quandTexte(eff, today);
-      suite = doc.etape ? `${doc.etape.quoi}${doc.etape.attente ? ` · ${ATTENTE_TEXTE[doc.etape.attente]}` : ""}` : "Aucune étape fixée : à planifier";
+      suite = et ? `${et.quoi}${et.attente ? ` · ${ATTENTE_TEXTE[et.attente]}` : ""}` : "Aucune étape fixée : à planifier";
+    }
   }
   const lieu = kind === "gmail" ? doc.logement : [doc.residence, doc.appartement].filter(Boolean).join(" ");
   const etat = badgeEtat(doc, kind, today).txt;
