@@ -144,8 +144,12 @@ test("entrée de regroupement : détectée automatiquement, chiffres masqués", 
   assert.equal(calme.canal, "airbnb");
   assert.equal(calme.par, "Automatique");
   assert.match(calme.texte, /^Réclamation du .*05\/12.* regroupée ici \(même client\) : Code •••• refusé, chauffage en panne, 40 € demandés$/);
+  assert.equal(calme.motif, "Code •••• refusé, chauffage en panne, 40 € demandés");
   assert.equal(s.entreeRegroupement(m, { urgent: true, maintenant: MAINTENANT }).sens, "client");
-  assert.equal(s.entreeRegroupement({ id: "g", plateforme: "inconnue" }, { maintenant: MAINTENANT }).canal, "mail");
+  const vide = s.entreeRegroupement({ id: "g", plateforme: "inconnue" }, { maintenant: MAINTENANT });
+  assert.equal(vide.canal, "mail");
+  assert.equal("motif" in vide, false);
+  assert.match(vide.texte, /regroupée ici \(même client\)\.$/);
 });
 
 test("séparer puis annuler : retour exact au regroupement", () => {

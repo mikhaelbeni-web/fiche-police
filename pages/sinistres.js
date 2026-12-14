@@ -425,7 +425,10 @@ function LigneDossier({ it, today, selected, onOpen }) {
     case "message": {
       const m = trierJournal(doc.journal || []).filter(e => e.auto && e.sens === "client").pop();
       quand = retard > 0 ? `message sans suite depuis ${retard} j` : "nouveau message";
-      suite = m ? `Le client a écrit : « ${extrait(m.texte, 110)} »` : "Nouveau message du client";
+      suite = !m ? "Nouveau message du client"
+        : m.type === "regroupement"
+          ? `Nouvelle réclamation du même client${m.motif ? ` : « ${extrait(m.motif, 100)} »` : ""}`
+          : `Le client a écrit : « ${extrait(m.texte, 110)} »`;
       break;
     }
     case "nouveau":

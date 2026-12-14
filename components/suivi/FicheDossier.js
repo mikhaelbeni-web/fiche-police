@@ -515,7 +515,9 @@ export default function FicheDossier({ kind, doc, today, par, fv, ecrire, infos,
 
       {b.g === "message" && (
         <div className="sv-banner vi" role="note">
-          <div><b>{doc.clos ? "Le client a réécrit après la clôture." : "Nouveau message du client."}</b>{dernierMsg && <> {dateCourte(jourDe(dernierMsg.le))} : « {dernierMsg.texte} »</>}</div>
+          {dernierMsg?.type === "regroupement" && !doc.clos
+            ? <div><b>Nouvelle réclamation du même client.</b>{dernierMsg.motif && <> « {dernierMsg.motif} »</>} Elle est regroupée dans ce dossier.</div>
+            : <div><b>{doc.clos ? "Le client a réécrit après la clôture." : "Nouveau message du client."}</b>{dernierMsg && <> {dateCourte(jourDe(dernierMsg.le))} : « {dernierMsg.texte} »</>}</div>}
           <div className="sx-row-btns">
             {doc.clos
               ? <button type="button" className="sx-btn pri" onClick={() => setOnglet("rouvrir")}>Rouvrir le dossier</button>
