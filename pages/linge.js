@@ -222,9 +222,10 @@ function Linge() {
   // sur la feuille de ce jour : il est déplacé, pas dupliqué. Les items de la
   // feuille n'ont pas de champ `depart` (leur date est celle affichée), d'où
   // l'item synthétique passé au helper.
+  // Copies : la fusion des décalés ci-dessous ne doit pas modifier l'état React.
   let sheetItems = items.filter(
     it => !isDepartureMoved({ ...it, depart: day }, extraMenages)
-  );
+  ).map(it => ({ ...it }));
   for (const e of extraToday) {
     const existing = sheetItems.find(it => it.unitNumber === e.unitNumber);
     if (existing) {
