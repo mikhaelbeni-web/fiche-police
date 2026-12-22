@@ -23,14 +23,18 @@ en le falsifiant).
 - Webhook igloohome : jeton secret dans l'adresse, corps brut plafonné.
 - Cookies `HttpOnly; Secure; SameSite` ; mot de passe admin PBKDF2 ; codes de 6 chiffres comparés à temps constant.
 
-## Reste à faire (hors de cette PR)
+## Suites (PR suivante, 22/12/2026)
 
-1. **Mettre Next.js à jour (14.2.5 → 14.2.35)**, priorité haute. Correctifs de sécurité publiés depuis la 14.2.5, dont
-   l'empoisonnement de cache du Pages Router (CVE-2024-46982, corrigé en 14.2.10) et le déni de service de
-   l'optimisation d'images (CVE-2024-47831, 14.2.7). Les failles du middleware (CVE-2025-29927…) ne concernent
-   pas ce projet, qui n'en a pas.
-2. **Frein aux essais de code** (`/api/auth`, `/api/admin/login`) : compteur en mémoire de chaque instance,
-   donc partiel. Ajouter une règle de limitation Vercel Firewall sur `/api/auth` (ex. 30 requêtes / 10 min par IP).
-3. **Messages d'erreur internes** renvoyés tels quels par ~30 routes (toutes derrière session, admin ou clé) :
-   à remplacer par un message générique quand l'erreur vient d'un service extérieur.
-4. **`/api/debug-multiunit`** : outil de diagnostic encore en production (lecture seule, session exigée) ; à retirer s'il ne sert plus.
+- **Next.js 14.2.5 → 14.2.35** (dernière 14.2 ; les binaires `@next/swc-*` restent en 14.2.33, comme le demande
+  next 14.2.35 lui-même). Le registre npm marquait la 14.2.5 « This version has a security vulnerability »
+  (avis https://nextjs.org/blog/security-update-2025-12-11).
+- **Messages d'erreur** (`lib/erreurApi.js`) : les 14 routes de l'appli à session ordinaire ne renvoient plus le texte
+  des réponses Hostaway / Google / Firestore ni leur statut (un 401 de Hostaway ne passe plus pour une session
+  terminée) ; seulement un message générique et le code HTTP du service. Les erreurs de saisie (4xx du projet)
+  gardent leur message. L'Espace admin et les routes à clé gardent leurs diagnostics.
+
+## Reste à faire
+
+1. **Frein aux essais de code** (`/api/auth`, `/api/admin/login`) : compteur en mémoire de chaque instance,
+   donc partiel. Règle de limitation Vercel Firewall proposée sur `/api/auth`.
+2. **`/api/debug-multiunit`** : sert encore la page `/debug` (diagnostic des multi-logements) ; gardé, session exigée.

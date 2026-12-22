@@ -15,6 +15,7 @@
 import { getAccessToken, getListingMap, isActive, fetchReservations } from "../../lib/hostaway";
 import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
+import { repondreErreur } from "../../lib/erreurApi";
 
 function isPartiallyPaid(rv) {
   const p = (rv.paymentStatus || "").toString().toLowerCase();
@@ -157,6 +158,6 @@ export default async function handler(req, res) {
     if (debug) payload._debug = { scanned: all.length, sample: debugSample };
     return res.status(200).json(payload);
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.message });
+    return repondreErreur(res, err, "Taxe de séjour illisible pour le moment.");
   }
 }

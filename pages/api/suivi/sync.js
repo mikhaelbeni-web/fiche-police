@@ -13,6 +13,7 @@ import { sessionActive } from "../../../lib/utilisateursStore";
 import { readDoc, writeDoc, isStoreConfigured } from "../../../lib/adminStore";
 import { synchroniserSuivi } from "../../../lib/suiviSync";
 import { autorise } from "../no-show/sync";
+import { messagePublic } from "../../../lib/erreurApi";
 
 export const config = { maxDuration: 60 };
 
@@ -61,6 +62,7 @@ export default async function handler(req, res) {
   } catch (e) {
     const resultat = { erreurs: [...erreurs, e.message].slice(0, 10), declencheur: cron ? "planifie" : "appli" };
     try { await writeDoc(META, { ...meta, derniere, resultat }); } catch { /* rien */ }
-    return res.status(502).json({ ok: false, derniere, error: e.message });
+    console.error("Suivi sync :", e);
+    return res.status(502).json({ ok: false, derniere, error: messagePublic(e, "Vérification impossible pour le moment.") });
   }
 }

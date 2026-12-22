@@ -8,6 +8,7 @@ import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
 import { lireStocks, jourParis } from "../../lib/stocksStore";
 import { analyserProduit, premiereDateDose, addDays, JOURS_PREVISION } from "../../lib/stocksConso";
+import { repondreErreur } from "../../lib/erreurApi";
 
 // Une ligne par réservation confirmée : { residence, arrivee, personnes }.
 export function sejoursDe(raw, listingMap = {}) {
@@ -57,12 +58,12 @@ export default async function handler(req, res) {
     let sejours = [], avertissement = "";
     if (debut) {
       try { sejours = await lireSejours(req, debut, addDays(aujourdhui, JOURS_PREVISION)); }
-      catch (e) { avertissement = "Réservations non lues (" + (e.message || "Hostaway") + ") : besoins et écarts non calculés."; }
+      catch (e) { console.error("Analyse stocks : réservations non lues :", e); avertissement = "Réservations Hostaway non lues : besoins et écarts non calculés."; }
     }
     const analyses = Object.fromEntries(etat.produits.map(p => [p.id, analyserProduit(p, etat, avertissement ? [] : sejours, aujourdhui)]));
     if (avertissement) for (const p of etat.produits) if (p.dose && analyses[p.id].compte) { analyses[p.id].prevision = null; analyses[p.id].periodes.forEach(x => { x.verdict = "inconnu"; }); }
     return res.status(200).json({ aujourdhui, analyses, avertissement });
   } catch (e) {
-    return res.status(e.status || 502).json({ error: e.message || "Analyse impossible." });
+    return repondreErreur(res, e, "Analyse impossible.");
   }
 }

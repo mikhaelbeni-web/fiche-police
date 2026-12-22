@@ -17,6 +17,7 @@ import { journaliser } from "../../../lib/journalStore";
 import { changementsEntre } from "../../../lib/journal";
 import { appliquerDecisionNS, lignesASuivre, historiqueDeclarations, cleLigne, validerCle, parisToday, hier } from "../../../lib/noShow";
 import { docNom } from "./index";
+import { repondreErreur } from "../../../lib/erreurApi";
 
 const DOC_SUIVI = "noshow-suivi";
 const MAX_HISTORIQUE_RENVOYE = 500;
@@ -70,6 +71,6 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET, POST");
     return res.status(405).json({ error: "Méthode non autorisée." });
   } catch (e) {
-    return res.status(e.status || 500).json({ error: e.message });
+    return repondreErreur(res, e, "Suivi No show indisponible pour le moment.");
   }
 }

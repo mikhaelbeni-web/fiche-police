@@ -5,6 +5,7 @@
 //          les pages gardent alors l'ancienne liste staff_members)
 import { sessionActive } from "../../lib/utilisateursStore";
 import { lireUtilisateurs, nomsEnPoste } from "../../lib/utilisateursStore";
+import { repondreErreur } from "../../lib/erreurApi";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -14,6 +15,6 @@ export default async function handler(req, res) {
     const noms = nomsEnPoste(await lireUtilisateurs());
     return res.status(200).json({ gere: noms.length > 0, noms });
   } catch (e) {
-    return res.status(502).json({ error: e.message || "Lecture impossible." });
+    return repondreErreur(res, e, "Lecture impossible.");
   }
 }
