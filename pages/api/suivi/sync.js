@@ -3,12 +3,13 @@
 // et lecture des nouveaux messages Hostaway des dossiers suivis. LECTURE SEULE sur Hostaway.
 //
 // Deux déclencheurs :
-//   - POST depuis l'appli (menu, onglet Sinistres), session exigée. Un passage au plus toutes
+//   - POST depuis l'appli (menu, onglet Sinistres), session exigée (et toujours autorisée : un poste déconnecté par l'admin est refusé). Un passage au plus toutes
 //     les 10 minutes ; « Vérifier maintenant » (force) au plus une fois par minute.
 //   - GET par la tâche planifiée Vercel (vercel.json), avec « Authorization: Bearer <CRON_SECRET> ».
 // L'heure du dernier passage et les recherches de réservation déjà faites sont gardées,
 // chiffrées, dans admin_prive/suivi_sync. La réponse ne contient aucun nom de client.
-import { verifySession, getAccessToken } from "../../../lib/hostaway";
+import { getAccessToken } from "../../../lib/hostaway";
+import { sessionActive } from "../../../lib/utilisateursStore";
 import { readDoc, writeDoc, isStoreConfigured } from "../../../lib/adminStore";
 import { synchroniserSuivi } from "../../../lib/suiviSync";
 import { autorise } from "../no-show/sync";
@@ -25,7 +26,7 @@ export default async function handler(req, res) {
     if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "GET seulement." }); }
   } else {
     if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ error: "POST seulement." }); }
-    if (!verifySession(req)) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
+    if (!(await sessionActive(req))) return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
   }
   if (!isStoreConfigured()) return res.status(503).json({ error: "Compte de service Firebase absent du serveur." });
 
