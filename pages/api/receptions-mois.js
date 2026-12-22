@@ -4,7 +4,12 @@
 // (monthReceptionReport dans lib/linen.js) et ne fait que la mise en forme.
 
 import ExcelJS from "exceljs";
-import { LINEN_ARTICLES, PANTIN_CODES, PANTIN_CLIENT, moisLabel } from "../../lib/linen";
+import { LINEN_ARTICLES, PANTIN_CODES, PANTIN_CLIENT, moisLabel, nettoyerReleve } from "../../lib/linen";
+import { sessionActive } from "../../lib/utilisateursStore";
+
+// Un relevé d'un mois pèse quelques dizaines de ko ; 256 ko laissent de la marge
+// (Next.js accepte 1 Mo par défaut et répond 413 au-delà de la limite).
+export const config = { api: { bodyParser: { sizeLimit: "256kb" } }, maxDuration: 15 };
 
 const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 
@@ -90,12 +95,16 @@ export function construireClasseur(report) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Méthode non autorisée." });
   }
-  const report = req.body?.report;
-  if (!report || !/^\d{4}-\d{2}$/.test(report.month || "") || !Array.isArray(report.rows)) {
+  if (!(await sessionActive(req))) {
+    return res.status(401).json({ error: "Session invalide. Reconnecte-toi." });
+  }
+  const report = nettoyerReleve(req.body?.report);
+  if (!report) {
     return res.status(400).json({ error: "Relevé du mois manquant ou invalide." });
   }
   try {
@@ -105,6 +114,7 @@ export default async function handler(req, res) {
     res.send(Buffer.from(buffer));
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Erreur génération Excel : " + err.message });
+    // Le détail reste dans les journaux du serveur, pas dans la réponse.
+    res.status(500).json({ error: "Erreur pendant la génération de l'Excel." });
   }
 }
