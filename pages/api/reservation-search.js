@@ -11,6 +11,7 @@
 import { getAccessToken, isActive, fetchReservations } from "../../lib/hostaway";
 import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
+import { repondreErreur } from "../../lib/erreurApi";
 
 function isoDay(d) { return d.toISOString().slice(0, 10); }
 
@@ -59,6 +60,6 @@ export default async function handler(req, res) {
     matches.sort((a, b) => (b.arrivee || "").localeCompare(a.arrivee || ""));
     return res.status(200).json({ query: q, scanned: all.length, items: matches.slice(0, 30) });
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.message });
+    return repondreErreur(res, err, "Recherche impossible pour le moment.");
   }
 }

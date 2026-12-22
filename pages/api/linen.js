@@ -7,6 +7,7 @@
 import { getAccessToken, getListingMap, isActive, fetchReservations } from "../../lib/hostaway";
 import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
+import { repondreErreur } from "../../lib/erreurApi";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -103,6 +104,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ day, items, unresolved });
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.message });
+    return repondreErreur(res, err, "Linge illisible pour le moment.");
   }
 }

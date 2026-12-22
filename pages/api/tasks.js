@@ -11,6 +11,7 @@
 import { getAccessToken, isActive, fetchTasks } from "../../lib/hostaway";
 import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
+import { repondreErreur } from "../../lib/erreurApi";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") return res.status(405).json({ error: "Lecture seule." });
@@ -62,6 +63,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ total: items.length, items, unresolved });
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.message });
+    return repondreErreur(res, err, "Tâches illisibles pour le moment.");
   }
 }

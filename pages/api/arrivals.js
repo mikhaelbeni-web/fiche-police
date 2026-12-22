@@ -7,6 +7,7 @@ import { getAccessToken, getListingMap, isActive, fetchReservations } from "../.
 import { sessionActive } from "../../lib/utilisateursStore";
 import { resolveApartments } from "../../lib/apartments";
 import { otaOf } from "../../lib/ota";
+import { repondreErreur } from "../../lib/erreurApi";
 
 // Taxe de séjour. Expedia/Hotels.com/Airbnb l'encaissent eux-mêmes. Booking :
 // ligne « taxe de séjour » + résa partiellement payée = taxe non encaissée
@@ -179,6 +180,6 @@ export default async function handler(req, res) {
     const total = groups.reduce((s, g) => s + g.items.length, 0);
     return res.status(200).json({ from, to, total, reservations: inRange.length, residences, groups });
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.message });
+    return repondreErreur(res, err, "Arrivées illisibles pour le moment.");
   }
 }

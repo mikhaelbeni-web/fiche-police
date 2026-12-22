@@ -7,6 +7,7 @@
 
 import { resolveApartment } from "../../lib/apartments";
 import { sessionActive } from "../../lib/utilisateursStore";
+import { repondreErreur } from "../../lib/erreurApi";
 
 let tokenCache = { key: null, accessToken: null, expiresAt: 0 };
 
@@ -194,6 +195,6 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ result: enriched });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return repondreErreur(res, err, "Réservations illisibles pour le moment.");
   }
 }

@@ -15,6 +15,7 @@ import { nukiFetch, isNukiConfigured, TYPE_CODE_CLAVIER } from "../../../lib/nuk
 import { readActivity, isIgloohomeConfigured } from "../../../lib/igloohome";
 import { readDoc, writeDoc, isStoreConfigured } from "../../../lib/adminStore";
 import { lignesArrivees, verifierNoShow, inverserCorrespondance, hier, parisToday, STATUTS_ALERTE } from "../../../lib/noShow";
+import { repondreErreur } from "../../../lib/erreurApi";
 
 export const config = { maxDuration: 60 };
 
@@ -120,6 +121,6 @@ export default async function handler(req, res) {
   try {
     return res.status(200).json(await executerNoShow({ date, accountId, apiKey, source: "manuelle" }));
   } catch (e) {
-    return res.status(e.status && e.status < 600 ? 502 : 500).json({ error: e.message });
+    return repondreErreur(res, e, "Vérification No show impossible pour le moment.");
   }
 }
